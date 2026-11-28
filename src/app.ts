@@ -9,6 +9,7 @@ import paymentRoutes from "./routes/payment.routes";
 import expenseRoutes from "./routes/expense.routes";
 import dashboardRoutes from "./routes/dashboard.routes";
 import notificationRoutes from "./routes/notification.routes";
+import addressRoutes from "./routes/address.routes";
 import { errorMiddleware } from "./middlewares/error.middleware";
 
 const app: Application = express();
@@ -28,6 +29,7 @@ app.get("/", (_req: Request, res: Response) => {
 // Routing API
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
+app.use("/api/addresses", addressRoutes);
 app.use("/api/categories", categoryRoutes);
 app.use("/api/products", productRoutes);
 app.use("/api/orders", orderRoutes);
