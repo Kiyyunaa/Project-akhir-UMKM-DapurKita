@@ -27,24 +27,60 @@ const ORDER_SELECT = `
 `;
 
 // 1. Membuat Pesanan Baru (User) + Snapshot Modal & Harga Jual + Real-time Socket
+
 export async function createOrder(req: Request, res: Response) {
   const connection = await db.getConnection();
+  let transactionStarted = false;
 
   try {
     const userId = req.user!.id;
-    const { items, delivery_address, notes, payment_method } = req.body;
+    const { items, address_id, notes, payment_method } = req.body;
 
     await connection.beginTransaction();
+    transactionStarted = true;
+
+    // Ambil alamat milik pengguna yang sedang login
+    const [addresses]: any = await connection.execute(
+      `SELECT nama_penerima, telepon, detail_alamat,
+              provinsi, kota, kecamatan, kode_pos
+       FROM alamat
+       WHERE id = ? AND pengguna_id = ?
+       FOR UPDATE`,
+      [address_id, userId]
+    );
+
+    if (addresses.length === 0) {
+      await connection.rollback();
+      transactionStarted = false;
+
+      return res.status(404).json({
+        message: "Alamat tidak ditemukan atau bukan milik Anda.",
+      });
+    }
+
+    const address = addresses[0];
+
+    // Buat snapshot alamat pengiriman
+    const deliveryAddress = [
+      address.detail_alamat,
+      address.kecamatan,
+      address.kota,
+      address.provinsi,
+      address.kode_pos,
+    ]
+      .filter(Boolean)
+      .join(", ");
 
     // Ambil nama pemesan
     const [users]: any = await connection.execute(
       "SELECT nama_pengguna AS name FROM pengguna WHERE id = ? LIMIT 1",
       [userId]
     );
+
     const userName = users[0]?.name || "Pelanggan";
 
     let totalAmount = 0;
-    let totalCapital = 0;
+
     const itemsData: Array<{
       productId: number;
       productName: string;
@@ -52,20 +88,26 @@ export async function createOrder(req: Request, res: Response) {
       capitalPrice: number;
       sellingPrice: number;
       subtotalAmount: number;
-      subtotalCapital: number;
     }> = [];
 
-    // Validasi stok & simpan snapshot harga modal (harga_modal) dan jual (harga_jual)
+    // Periksa produk dan kunci stok selama transaksi
     for (const item of items) {
       const [products]: any = await connection.execute(
-        `SELECT id, nama AS name, harga_modal AS capital_price,
-                harga_jual AS selling_price, stok AS stock, tersedia AS is_available
-         FROM produk WHERE id = ? LIMIT 1`,
+        `SELECT id, nama AS name,
+                harga_modal AS capital_price,
+                harga_jual AS selling_price,
+                stok AS stock,
+                tersedia AS is_available
+         FROM produk
+         WHERE id = ?
+         FOR UPDATE`,
         [item.product_id]
       );
 
       if (products.length === 0) {
         await connection.rollback();
+        transactionStarted = false;
+
         return res.status(404).json({
           message: `Produk dengan ID ${item.product_id} tidak ditemukan.`,
         });
@@ -75,13 +117,17 @@ export async function createOrder(req: Request, res: Response) {
 
       if (!product.is_available) {
         await connection.rollback();
+        transactionStarted = false;
+
         return res.status(400).json({
-          message: `Produk ${product.name} saat ini sedang tidak tersedia.`,
+          message: `Produk ${product.name} sedang tidak tersedia.`,
         });
       }
 
-      if (product.stock < item.quantity) {
+      if (Number(product.stock) < item.quantity) {
         await connection.rollback();
+        transactionStarted = false;
+
         return res.status(400).json({
           message: `Stok produk ${product.name} tidak mencukupi (sisa: ${product.stock}).`,
         });
@@ -90,10 +136,8 @@ export async function createOrder(req: Request, res: Response) {
       const capitalPrice = Number(product.capital_price);
       const sellingPrice = Number(product.selling_price);
       const subtotalAmount = sellingPrice * item.quantity;
-      const subtotalCapital = capitalPrice * item.quantity;
 
       totalAmount += subtotalAmount;
-      totalCapital += subtotalCapital;
 
       itemsData.push({
         productId: product.id,
@@ -102,59 +146,93 @@ export async function createOrder(req: Request, res: Response) {
         capitalPrice,
         sellingPrice,
         subtotalAmount,
-        subtotalCapital,
       });
 
-      // Kurangi stok produk
+      // Kurangi stok
       await connection.execute(
         "UPDATE produk SET stok = stok - ? WHERE id = ?",
         [item.quantity, product.id]
       );
     }
 
-    // Generate kode pesanan sederhana langsung di controller
+    // Generate kode pesanan
     const orderCode = `ORD-${Date.now().toString().slice(-6)}-${Math.floor(1000 + Math.random() * 9000)}`;
 
-    // Simpan ke tabel pesanan
+    // Simpan pesanan beserta snapshot alamat
     const [orderResult]: any = await connection.execute(
       `INSERT INTO pesanan
-       (nomor_pesanan, pengguna_id, subtotal, total_jumlah, status, alamat_pengiriman, catatan)
-       VALUES (?, ?, ?, ?, 'tertunda', ?, ?)`,
-      [orderCode, userId, totalAmount, totalAmount, delivery_address, notes || null]
+       (
+         nomor_pesanan,
+         pengguna_id,
+         alamat_id,
+         nama_penerima,
+         telepon_penerima,
+         subtotal,
+         biaya_pengiriman,
+         diskon,
+         total_jumlah,
+         status,
+         alamat_pengiriman,
+         catatan
+       )
+       VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?, 'tertunda', ?, ?)`,
+      [
+        orderCode,
+        userId,
+        address_id,
+        address.nama_penerima,
+        address.telepon,
+        totalAmount,
+        totalAmount,
+        deliveryAddress,
+        notes || null,
+      ]
     );
 
     const orderId = orderResult.insertId;
 
-    // Simpan item pesanan beserta snapshot modal & jual
-    for (const it of itemsData) {
+    // Simpan detail produk dan snapshot harga
+    for (const item of itemsData) {
       await connection.execute(
         `INSERT INTO item_pesanan
-         (pesanan_id, produk_id, nama_produk, harga_modal, harga_jual, kuantitas, subtotal)
+         (
+           pesanan_id,
+           produk_id,
+           nama_produk,
+           harga_modal,
+           harga_jual,
+           kuantitas,
+           subtotal
+         )
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [
           orderId,
-          it.productId,
-          it.productName,
-          it.capitalPrice,
-          it.sellingPrice,
-          it.quantity,
-          it.subtotalAmount,
+          item.productId,
+          item.productName,
+          item.capitalPrice,
+          item.sellingPrice,
+          item.quantity,
+          item.subtotalAmount,
         ]
       );
     }
 
-    // Inisialisasi data pembayaran
-    const dbPaymentMethod = paymentMethodToDb[payment_method || "cod"] || "tunai";
+    // Buat data pembayaran
+    const dbPaymentMethod =
+      paymentMethodToDb[payment_method || "cod"] || "tunai";
+
     await connection.execute(
-      `INSERT INTO pembayaran (pesanan_id, metode_pembayaran, status_pembayaran, jumlah)
+      `INSERT INTO pembayaran
+       (pesanan_id, metode_pembayaran, status_pembayaran, jumlah)
        VALUES (?, ?, 'tertunda', ?)`,
       [orderId, dbPaymentMethod, totalAmount]
     );
 
-    // Notifikasi internal untuk admin
+    // Buat notifikasi untuk admin
     const [admins]: any = await connection.execute(
       "SELECT id FROM pengguna WHERE peran = 'admin' LIMIT 1"
     );
+
     if (admins.length > 0) {
       await connection.execute(
         `INSERT INTO notifikasi
@@ -170,8 +248,9 @@ export async function createOrder(req: Request, res: Response) {
     }
 
     await connection.commit();
+    transactionStarted = false;
 
-    // Kirim notifikasi Socket.io ke Admin
+    // Notifikasi real-time setelah transaksi berhasil
     notifyAdminNewOrder({
       order_code: orderCode,
       user_name: userName,
@@ -189,8 +268,12 @@ export async function createOrder(req: Request, res: Response) {
       },
     });
   } catch (error) {
-    await connection.rollback();
+    if (transactionStarted) {
+      await connection.rollback();
+    }
+
     console.error("CreateOrder error:", error);
+
     return res.status(500).json({
       message: "Terjadi kesalahan saat memproses pesanan.",
     });
@@ -198,6 +281,7 @@ export async function createOrder(req: Request, res: Response) {
     connection.release();
   }
 }
+
 
 // 2. Mengambil Riwayat Pesanan Saya (User)
 export async function getMyOrders(req: Request, res: Response) {
@@ -251,9 +335,17 @@ export async function getAllOrders(_req: Request, res: Response) {
 }
 
 // 4. Detail Pesanan Berdasarkan ID
+
 export async function getOrderById(req: Request, res: Response) {
   try {
     const orderId = Number(req.params.id);
+
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      return res.status(400).json({
+        message: "ID pesanan tidak valid.",
+      });
+    }
+
     const userId = req.user!.role === "admin" ? null : req.user!.id;
 
     let sql = `
@@ -265,9 +357,10 @@ export async function getOrderById(req: Request, res: Response) {
       LEFT JOIN pembayaran p ON o.id = p.pesanan_id
       WHERE o.id = ?
     `;
+
     const params: any[] = [orderId];
 
-    if (userId) {
+    if (userId !== null) {
       sql += " AND o.pengguna_id = ?";
       params.push(userId);
     }
@@ -282,7 +375,6 @@ export async function getOrderById(req: Request, res: Response) {
 
     const order = mapOrderRow(orders[0]);
 
-    // Ambil daftar item dalam pesanan
     const [items]: any = await db.execute(
       `SELECT oi.id,
               oi.pesanan_id AS order_id,
@@ -295,7 +387,7 @@ export async function getOrderById(req: Request, res: Response) {
               (oi.harga_modal * oi.kuantitas) AS subtotal_capital,
               pr.gambar_url AS image_url
        FROM item_pesanan oi
-       JOIN produk pr ON oi.produk_id = pr.id
+       LEFT JOIN produk pr ON oi.produk_id = pr.id
        WHERE oi.pesanan_id = ?`,
       [orderId]
     );
@@ -308,39 +400,96 @@ export async function getOrderById(req: Request, res: Response) {
     });
   } catch (error) {
     console.error("GetOrderById error:", error);
+
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",
     });
   }
 }
 
+
 // 5. Update Status Pesanan (Admin) + Kirim Notifikasi Socket ke User
+
 export async function updateOrderStatus(req: Request, res: Response) {
+  const connection = await db.getConnection();
+
   try {
     const orderId = Number(req.params.id);
     const { status } = req.body;
 
-    const [rows]: any = await db.execute(
-      "SELECT id, nomor_pesanan AS order_code, pengguna_id AS user_id FROM pesanan WHERE id = ? LIMIT 1",
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      return res.status(400).json({
+        message: "ID pesanan tidak valid.",
+      });
+    }
+
+    const dbStatus = orderStatusToDb[status];
+
+    if (!dbStatus) {
+      return res.status(400).json({
+        message: "Status pesanan tidak valid.",
+      });
+    }
+
+    await connection.beginTransaction();
+
+    const [rows]: any = await connection.execute(
+      `SELECT id, nomor_pesanan AS order_code,
+              pengguna_id AS user_id, status
+       FROM pesanan
+       WHERE id = ?
+       FOR UPDATE`,
       [orderId]
     );
 
     if (rows.length === 0) {
+      await connection.rollback();
+
       return res.status(404).json({
         message: "Pesanan tidak ditemukan.",
       });
     }
 
     const order = rows[0];
-    const dbStatus = orderStatusToDb[status] || status;
-    const completedAt = dbStatus === "selesai" ? ", selesai_pada = NOW()" : "";
 
-    await db.execute(
-      `UPDATE pesanan SET status = ?${completedAt} WHERE id = ?`,
+    const currentStatus =
+      order.status === "dikonfirmasi"
+        ? "processing"
+        : Object.keys(orderStatusToDb).find(
+            (key) => orderStatusToDb[key] === order.status
+          );
+
+    const allowedTransitions: Record<string, string[]> = {
+      pending: ["processing", "cancelled"],
+      processing: ["ready_to_deliver", "cancelled"],
+      ready_to_deliver: ["delivering", "cancelled"],
+      delivering: ["completed"],
+      completed: [],
+      cancelled: [],
+    };
+
+    if (
+      !currentStatus ||
+      !allowedTransitions[currentStatus]?.includes(status)
+    ) {
+      await connection.rollback();
+
+      return res.status(400).json({
+        message: `Status tidak dapat diubah dari ${currentStatus || order.status} menjadi ${status}.`,
+      });
+    }
+
+    const completedAt =
+      dbStatus === "selesai" ? ", selesai_pada = NOW()" : "";
+
+    await connection.execute(
+      `UPDATE pesanan
+       SET status = ?${completedAt}
+       WHERE id = ?`,
       [dbStatus, orderId]
     );
 
-    await db.execute(
+    await connection.execute(
       `INSERT INTO notifikasi
        (pengguna_id, pesanan_id, judul, pesan, jenis, peran)
        VALUES (?, ?, ?, ?, 'status_pesanan', 'user')`,
@@ -352,7 +501,8 @@ export async function updateOrderStatus(req: Request, res: Response) {
       ]
     );
 
-    // Kirim notifikasi real-time via Socket.io ke User pemesan
+    await connection.commit();
+
     notifyUserOrderStatus(order.user_id, {
       order_code: order.order_code,
       status,
@@ -367,9 +517,14 @@ export async function updateOrderStatus(req: Request, res: Response) {
       },
     });
   } catch (error) {
+    await connection.rollback();
+
     console.error("UpdateOrderStatus error:", error);
+
     return res.status(500).json({
       message: "Terjadi kesalahan saat memperbarui status pesanan.",
     });
+  } finally {
+    connection.release();
   }
 }
