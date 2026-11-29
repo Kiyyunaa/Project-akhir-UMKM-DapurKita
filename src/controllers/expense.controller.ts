@@ -15,10 +15,55 @@ const EXPENSE_SELECT = `
   u.nama_pengguna AS created_by_name
 `;
 
-// 1. Ambil Semua Biaya Operasional (Bisa filter tanggal & kategori)
+function getValidId(value: string | string[]): number | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  const id = Number(value);
+
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+// 1. Ambil Semua Biaya Operasional
 export async function getAllExpenses(req: Request, res: Response) {
   try {
     const { start_date, end_date, category } = req.query;
+
+    if (
+      (start_date !== undefined && typeof start_date !== "string") ||
+      (end_date !== undefined && typeof end_date !== "string") ||
+      (category !== undefined && typeof category !== "string")
+    ) {
+      return res.status(400).json({
+        message: "Filter pengeluaran tidak valid.",
+      });
+    }
+
+    const validCategories = Object.keys(expenseCategoryToDb);
+
+    if (category && !validCategories.includes(category)) {
+      return res.status(400).json({
+        message: "Kategori pengeluaran tidak valid.",
+      });
+    }
+
+    const datePattern = /^\d{4}-\d{2}-\d{2}$/;
+
+    if (
+      (start_date && !datePattern.test(start_date)) ||
+      (end_date && !datePattern.test(end_date))
+    ) {
+      return res.status(400).json({
+        message: "Format tanggal filter harus YYYY-MM-DD.",
+      });
+    }
+
+    if (start_date && end_date && start_date > end_date) {
+      return res.status(400).json({
+        message: "Tanggal awal tidak boleh melebihi tanggal akhir.",
+      });
+    }
 
     let sql = `
       SELECT ${EXPENSE_SELECT}
@@ -26,20 +71,22 @@ export async function getAllExpenses(req: Request, res: Response) {
       LEFT JOIN pengguna u ON e.pengguna_id = u.id
       WHERE 1=1
     `;
+
     const params: any[] = [];
 
     if (start_date) {
       sql += " AND e.tanggal_pengeluaran >= ?";
       params.push(start_date);
     }
+
     if (end_date) {
       sql += " AND e.tanggal_pengeluaran <= ?";
       params.push(end_date);
     }
+
     if (category) {
-      const dbCategory = expenseCategoryToDb[category as string] || category;
       sql += " AND e.kategori_pengeluaran = ?";
-      params.push(dbCategory);
+      params.push(expenseCategoryToDb[category]);
     }
 
     sql += " ORDER BY e.tanggal_pengeluaran DESC, e.id DESC";
@@ -52,16 +99,23 @@ export async function getAllExpenses(req: Request, res: Response) {
     });
   } catch (error) {
     console.error("GetAllExpenses error:", error);
+
     return res.status(500).json({
       message: "Terjadi kesalahan pada server saat mengambil data biaya operasional.",
     });
   }
 }
 
-// 2. Ambil Detail Biaya Operasional Berdasarkan ID
+// 2. Ambil Detail Biaya Operasional
 export async function getExpenseById(req: Request, res: Response) {
   try {
-    const id = Number(req.params.id);
+    const id = getValidId(req.params.id);
+
+    if (!id) {
+      return res.status(400).json({
+        message: "ID pengeluaran tidak valid.",
+      });
+    }
 
     const [rows]: any = await db.execute(
       `SELECT ${EXPENSE_SELECT}
@@ -83,13 +137,14 @@ export async function getExpenseById(req: Request, res: Response) {
     });
   } catch (error) {
     console.error("GetExpenseById error:", error);
+
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",
     });
   }
 }
 
-// 3. Tambah Biaya Operasional Baru (Admin)
+// 3. Tambah Biaya Operasional
 export async function createExpense(req: Request, res: Response) {
   try {
     const adminId = req.user!.id;
@@ -100,52 +155,90 @@ export async function createExpense(req: Request, res: Response) {
       `INSERT INTO pengeluaran
        (judul, kategori_pengeluaran, jumlah, deskripsi, tanggal_pengeluaran, pengguna_id)
        VALUES (?, ?, ?, ?, ?, ?)`,
-      [title, dbCategory, amount, description || null, expense_date, adminId]
+      [title, dbCategory, amount, description ?? null, expense_date, adminId]
+    );
+
+    const [rows]: any = await db.execute(
+      `SELECT ${EXPENSE_SELECT}
+       FROM pengeluaran e
+       LEFT JOIN pengguna u ON e.pengguna_id = u.id
+       WHERE e.id = ? LIMIT 1`,
+      [result.insertId]
     );
 
     return res.status(201).json({
       message: "Biaya operasional berhasil dicatat.",
-      data: {
-        id: result.insertId,
-        title,
-        category,
-        amount,
-        description,
-        expense_date,
-      },
+      data: mapExpenseRow(rows[0]),
     });
   } catch (error) {
     console.error("CreateExpense error:", error);
+
     return res.status(500).json({
       message: "Terjadi kesalahan saat mencatat biaya operasional.",
     });
   }
 }
 
-// 4. Update Biaya Operasional (Admin)
+// 4. Update Biaya Operasional
 export async function updateExpense(req: Request, res: Response) {
   try {
-    const id = Number(req.params.id);
-    const { title, category, amount, description, expense_date } = req.body;
-    const dbCategory = category ? expenseCategoryToDb[category] || category : null;
+    const id = getValidId(req.params.id);
 
-    await db.execute(
-      `UPDATE pengeluaran SET
-         judul = COALESCE(?, judul),
-         kategori_pengeluaran = COALESCE(?, kategori_pengeluaran),
-         jumlah = COALESCE(?, jumlah),
-         deskripsi = COALESCE(?, deskripsi),
-         tanggal_pengeluaran = COALESCE(?, tanggal_pengeluaran)
-       WHERE id = ?`,
-      [
-        title || null,
-        dbCategory,
-        amount !== undefined ? amount : null,
-        description || null,
-        expense_date || null,
-        id,
-      ]
+    if (!id) {
+      return res.status(400).json({
+        message: "ID pengeluaran tidak valid.",
+      });
+    }
+
+    const { title, category, amount, description, expense_date } = req.body;
+
+    const [existingRows]: any = await db.execute(
+      "SELECT id FROM pengeluaran WHERE id = ? LIMIT 1",
+      [id]
     );
+
+    if (existingRows.length === 0) {
+      return res.status(404).json({
+        message: "Data pengeluaran tidak ditemukan.",
+      });
+    }
+
+    const updates: string[] = [];
+    const params: any[] = [];
+
+    if (title !== undefined) {
+      updates.push("judul = ?");
+      params.push(title);
+    }
+
+    if (category !== undefined) {
+      updates.push("kategori_pengeluaran = ?");
+      params.push(expenseCategoryToDb[category]);
+    }
+
+    if (amount !== undefined) {
+      updates.push("jumlah = ?");
+      params.push(amount);
+    }
+
+    if (description !== undefined) {
+      updates.push("deskripsi = ?");
+      params.push(description === "" ? null : description);
+    }
+
+    if (expense_date !== undefined) {
+      updates.push("tanggal_pengeluaran = ?");
+      params.push(expense_date);
+    }
+
+    if (updates.length > 0) {
+      params.push(id);
+
+      await db.execute(
+        `UPDATE pengeluaran SET ${updates.join(", ")} WHERE id = ?`,
+        params
+      );
+    }
 
     const [rows]: any = await db.execute(
       `SELECT ${EXPENSE_SELECT}
@@ -157,28 +250,45 @@ export async function updateExpense(req: Request, res: Response) {
 
     return res.status(200).json({
       message: "Biaya operasional berhasil diperbarui.",
-      data: mapExpenseRow(rows[0] || {}),
+      data: mapExpenseRow(rows[0]),
     });
   } catch (error) {
     console.error("UpdateExpense error:", error);
+
     return res.status(500).json({
       message: "Terjadi kesalahan saat memperbarui biaya operasional.",
     });
   }
 }
 
-// 5. Hapus Biaya Operasional (Admin)
+// 5. Hapus Biaya Operasional
 export async function deleteExpense(req: Request, res: Response) {
   try {
-    const id = Number(req.params.id);
+    const id = getValidId(req.params.id);
 
-    await db.execute("DELETE FROM pengeluaran WHERE id = ?", [id]);
+    if (!id) {
+      return res.status(400).json({
+        message: "ID pengeluaran tidak valid.",
+      });
+    }
+
+    const [result]: any = await db.execute(
+      "DELETE FROM pengeluaran WHERE id = ?",
+      [id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        message: "Data pengeluaran tidak ditemukan.",
+      });
+    }
 
     return res.status(200).json({
       message: "Biaya operasional berhasil dihapus.",
     });
   } catch (error) {
     console.error("DeleteExpense error:", error);
+
     return res.status(500).json({
       message: "Terjadi kesalahan saat menghapus biaya operasional.",
     });
