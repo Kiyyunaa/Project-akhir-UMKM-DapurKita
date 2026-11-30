@@ -5,29 +5,38 @@ dotenv.config({ path: "backend/.env" });
 
 cloudinary.config({
   cloud_name:
-    process.env.cloudinary_cloud_name ||
-    process.env.CLOUDINARY_CLOUD_NAME,
+    process.env.CLOUDINARY_CLOUD_NAME ||
+    process.env.cloudinary_cloud_name,
 
   api_key:
-    process.env.cloudinary_api_key ||
-    process.env.CLOUDINARY_API_KEY,
+    process.env.CLOUDINARY_API_KEY ||
+    process.env.cloudinary_api_key,
 
   api_secret:
-    process.env.cloudinary_api_secret ||
-    process.env.CLOUDINARY_API_SECRET,
+    process.env.CLOUDINARY_API_SECRET ||
+    process.env.cloudinary_api_secret,
 });
 
-console.log("Cloudinary config:", {
-  cloud_name: cloudinary.config().cloud_name,
-  api_key: cloudinary.config().api_key ? "TERISI" : "KOSONG",
-  api_secret: cloudinary.config().api_secret ? "TERISI" : "KOSONG",
-});
+function validateCloudinaryConfig(): void {
+  const config = cloudinary.config();
 
-// Upload gambar ke Cloudinary
+  if (!config.cloud_name || !config.api_key || !config.api_secret) {
+    throw new Error(
+      "Konfigurasi Cloudinary belum lengkap. Periksa CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, dan CLOUDINARY_API_SECRET."
+    );
+  }
+}
+
 export function uploadToCloudinary(
   buffer: Buffer,
   folder: string = "dapurkita"
 ): Promise<{ secure_url: string; public_id: string }> {
+  validateCloudinaryConfig();
+
+  if (!buffer || buffer.length === 0) {
+    return Promise.reject(new Error("File gambar kosong."));
+  }
+
   return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       {
@@ -52,11 +61,12 @@ export function uploadToCloudinary(
   });
 }
 
-// Hapus gambar dari Cloudinary
 export async function deleteFromCloudinary(
   publicId: string
 ): Promise<void> {
   if (!publicId) return;
+
+  validateCloudinaryConfig();
 
   const result = await cloudinary.uploader.destroy(publicId, {
     resource_type: "image",

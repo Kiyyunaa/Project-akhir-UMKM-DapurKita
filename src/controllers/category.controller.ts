@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import db from "../database/database";
 import {uploadToCloudinary,deleteFromCloudinary,} from "../config/cloudinary";
+import { logError } from "../middlewares/error.middleware";
 
 const CATEGORY_SELECT = `
   id,
@@ -46,7 +47,7 @@ export async function getAllCategories(_req: Request, res: Response) {
       data: categories,
     });
   } catch (error) {
-    console.error("GetAllCategories error:", error);
+    logError("GetAllCategories error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server saat mengambil kategori.",
@@ -84,7 +85,7 @@ export async function getCategoryById(req: Request, res: Response) {
       data: categories[0],
     });
   } catch (error) {
-    console.error("GetCategoryById error:", error);
+    logError("GetCategoryById error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",
@@ -134,13 +135,13 @@ export async function createCategory(req: Request, res: Response) {
       data: categories[0],
     });
   } catch (error) {
-    console.error("CreateCategory error:", error);
+    logError("CreateCategory error:", error);
 
     if (uploadedPublicId && !categoryCreated) {
       try {
         await deleteFromCloudinary(uploadedPublicId);
       } catch (cleanupError) {
-        console.error("Category image cleanup error:", cleanupError);
+        logError("Category image cleanup error:", cleanupError);
       }
     }
 
@@ -236,7 +237,7 @@ export async function updateCategory(req: Request, res: Response) {
       try {
         await deleteFromCloudinary(oldImagePublicId);
       } catch (cleanupError) {
-        console.error("Old category image cleanup error:", cleanupError);
+        logError("Old category image cleanup error:", cleanupError);
       }
     }
 
@@ -245,13 +246,13 @@ export async function updateCategory(req: Request, res: Response) {
       data: updated[0],
     });
   } catch (error) {
-    console.error("UpdateCategory error:", error);
+    logError("UpdateCategory error:", error);
 
     if (uploadedPublicId && !updateCompleted) {
       try {
         await deleteFromCloudinary(uploadedPublicId);
       } catch (cleanupError) {
-        console.error("New category image cleanup error:", cleanupError);
+        logError("New category image cleanup error:", cleanupError);
       }
     }
 
@@ -301,7 +302,7 @@ export async function deleteCategory(req: Request, res: Response) {
       try {
         await deleteFromCloudinary(categories[0].gambar_public_id);
       } catch (cleanupError) {
-        console.error("Category image delete error:", cleanupError);
+        logError("Category image delete error:", cleanupError);
       }
     }
 
@@ -309,7 +310,7 @@ export async function deleteCategory(req: Request, res: Response) {
       message: "Kategori berhasil dihapus.",
     });
   } catch (error: any) {
-    console.error("DeleteCategory error:", error);
+    logError("DeleteCategory error:", error);
 
     if (
       error?.code === "ER_ROW_IS_REFERENCED_2" ||

@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import db from "../database/database";
 import { mapNotificationRow } from "../database/mappers";
+import { logError } from "../middlewares/error.middleware";
 
 const NOTIFICATION_SELECT = `
   id,
@@ -44,7 +45,7 @@ export async function getMyNotifications(req: Request, res: Response) {
       data: rows.map(mapNotificationRow),
     });
   } catch (error) {
-    console.error("GetMyNotifications error:", error);
+    logError("GetMyNotifications error:", error);
     return res.status(500).json({
       message: "Terjadi kesalahan saat mengambil notifikasi.",
     });
@@ -56,13 +57,52 @@ export async function markAsRead(req: Request, res: Response) {
   try {
     const id = Number(req.params.id);
 
-    await db.execute("UPDATE notifikasi SET dibaca = TRUE WHERE id = ?", [id]);
+    if (!Number.isInteger(id) || id <= 0) {
+      return res.status(400).json({
+        message: "ID notifikasi tidak valid.",
+      });
+    }
+
+    const userId = req.user!.id;
+    const role = req.user!.role;
+
+    let sql: string;
+    let params: any[];
+
+    if (role === "admin") {
+      sql = `
+        UPDATE notifikasi
+        SET dibaca = TRUE
+        WHERE id = ? AND peran IN ('admin', 'all')
+      `;
+      params = [id];
+    } else {
+      sql = `
+        UPDATE notifikasi
+        SET dibaca = TRUE
+        WHERE id = ?
+          AND (
+            pengguna_id = ?
+            OR (pengguna_id IS NULL AND peran IN ('user', 'all'))
+          )
+      `;
+      params = [id, userId];
+    }
+
+    const [result]: any = await db.execute(sql, params);
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({
+        message: "Notifikasi tidak ditemukan.",
+      });
+    }
 
     return res.status(200).json({
-      message: "Notifikasi telah ditandai sudah dibaca.",
+      message: "Notifikasi berhasil ditandai sudah dibaca.",
     });
   } catch (error) {
-    console.error("MarkAsRead error:", error);
+    logError("MarkAsRead error:", error);
+
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",
     });

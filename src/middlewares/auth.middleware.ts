@@ -1,8 +1,8 @@
 import type { Request, Response, NextFunction } from "express";
 import { verifyToken } from "../config/jwt";
 import db from "../database/database";
+import jwt from "jsonwebtoken";
 
-// Middleware autentikasi token JWT
 export async function authMiddleware(
   req: Request,
   res: Response,
@@ -10,24 +10,38 @@ export async function authMiddleware(
 ) {
   const authorization = req.headers.authorization;
 
-  if (!authorization || !authorization.startsWith("Bearer ")) {
+  if (!authorization) {
     return res.status(401).json({
-      message: "Token autentikasi tidak ditemukan. Silakan login terlebih dahulu.",
+      message:
+        "Token autentikasi tidak ditemukan. Silakan login terlebih dahulu.",
     });
   }
 
-  const token = authorization.split(" ")[1];
+  const match = authorization.match(/^Bearer\s+(\S+)$/i);
 
-  if (!token) {
+  if (!match) {
     return res.status(401).json({
-      message: "Token autentikasi tidak valid.",
+      message: "Format token autentikasi tidak valid.",
     });
+  }
+
+  const token = match[1];
+
+  let decoded;
+
+  try {
+    decoded = verifyToken(token);
+  } catch (error) {
+    if (error instanceof jwt.JsonWebTokenError) {
+      return res.status(401).json({
+        message: "Token tidak valid atau sudah kedaluwarsa.",
+      });
+    }
+
+    return next(error);
   }
 
   try {
-    const decoded = verifyToken(token);
-
-    // Periksa status dan versi token di database
     const [users]: any = await db.execute(
       `SELECT aktif, token_version
        FROM pengguna
@@ -52,18 +66,14 @@ export async function authMiddleware(
 
     if (decoded.token_version !== user.token_version) {
       return res.status(401).json({
-        message: "Sesi Anda sudah tidak berlaku. Silakan login kembali.",
+        message:
+          "Sesi Anda sudah tidak berlaku. Silakan login kembali.",
       });
     }
 
     req.user = decoded;
-
     return next();
   } catch (error) {
-    console.error("Authentication error:", error);
-
-    return res.status(401).json({
-      message: "Token tidak valid atau sudah kedaluwarsa.",
-    });
+    return next(error);
   }
 }

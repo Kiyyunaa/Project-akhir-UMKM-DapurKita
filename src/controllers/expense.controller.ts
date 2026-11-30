@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import db from "../database/database";
 import { expenseCategoryToDb, mapExpenseRow } from "../database/mappers";
+import { logError } from "../middlewares/error.middleware";
 
 const EXPENSE_SELECT = `
   e.id,
@@ -25,11 +26,28 @@ function getValidId(value: string | string[]): number | null {
   return Number.isInteger(id) && id > 0 ? id : null;
 }
 
+
+function isValidDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+
+  const date = new Date(`${value}T00:00:00Z`);
+
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
+  );
+}
+
+
 // 1. Ambil Semua Biaya Operasional
+
 export async function getAllExpenses(req: Request, res: Response) {
   try {
     const { start_date, end_date, category } = req.query;
 
+    // Pastikan semua filter berupa string
     if (
       (start_date !== undefined && typeof start_date !== "string") ||
       (end_date !== undefined && typeof end_date !== "string") ||
@@ -40,26 +58,37 @@ export async function getAllExpenses(req: Request, res: Response) {
       });
     }
 
+    // Setelah pemeriksaan, gunakan variabel bertipe string
+    const startDate = start_date as string | undefined;
+    const endDate = end_date as string | undefined;
+    const categoryFilter = category as string | undefined;
+
     const validCategories = Object.keys(expenseCategoryToDb);
 
-    if (category && !validCategories.includes(category)) {
+    if (
+      categoryFilter &&
+      !validCategories.includes(categoryFilter)
+    ) {
       return res.status(400).json({
         message: "Kategori pengeluaran tidak valid.",
       });
     }
 
-    const datePattern = /^\d{4}-\d{2}-\d{2}$/;
-
+    // Validasi tanggal kalender
     if (
-      (start_date && !datePattern.test(start_date)) ||
-      (end_date && !datePattern.test(end_date))
+      (startDate && !isValidDate(startDate)) ||
+      (endDate && !isValidDate(endDate))
     ) {
       return res.status(400).json({
-        message: "Format tanggal filter harus YYYY-MM-DD.",
+        message: "Tanggal filter tidak valid. Gunakan format YYYY-MM-DD.",
       });
     }
 
-    if (start_date && end_date && start_date > end_date) {
+    if (
+      startDate &&
+      endDate &&
+      startDate > endDate
+    ) {
       return res.status(400).json({
         message: "Tanggal awal tidak boleh melebihi tanggal akhir.",
       });
@@ -74,19 +103,22 @@ export async function getAllExpenses(req: Request, res: Response) {
 
     const params: any[] = [];
 
-    if (start_date) {
+    if (startDate) {
       sql += " AND e.tanggal_pengeluaran >= ?";
-      params.push(start_date);
+      params.push(startDate);
     }
 
-    if (end_date) {
+    if (endDate) {
       sql += " AND e.tanggal_pengeluaran <= ?";
-      params.push(end_date);
+      params.push(endDate);
     }
 
-    if (category) {
+    if (categoryFilter) {
+      const categoryKey =
+        categoryFilter as keyof typeof expenseCategoryToDb;
+
       sql += " AND e.kategori_pengeluaran = ?";
-      params.push(expenseCategoryToDb[category]);
+      params.push(expenseCategoryToDb[categoryKey]);
     }
 
     sql += " ORDER BY e.tanggal_pengeluaran DESC, e.id DESC";
@@ -98,7 +130,7 @@ export async function getAllExpenses(req: Request, res: Response) {
       data: rows.map(mapExpenseRow),
     });
   } catch (error) {
-    console.error("GetAllExpenses error:", error);
+    logError("GetAllExpenses error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server saat mengambil data biaya operasional.",
@@ -136,7 +168,7 @@ export async function getExpenseById(req: Request, res: Response) {
       data: mapExpenseRow(rows[0]),
     });
   } catch (error) {
-    console.error("GetExpenseById error:", error);
+    logError("GetExpenseById error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",
@@ -171,7 +203,7 @@ export async function createExpense(req: Request, res: Response) {
       data: mapExpenseRow(rows[0]),
     });
   } catch (error) {
-    console.error("CreateExpense error:", error);
+    logError("CreateExpense error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat mencatat biaya operasional.",
@@ -253,7 +285,7 @@ export async function updateExpense(req: Request, res: Response) {
       data: mapExpenseRow(rows[0]),
     });
   } catch (error) {
-    console.error("UpdateExpense error:", error);
+    logError("UpdateExpense error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat memperbarui biaya operasional.",
@@ -287,7 +319,7 @@ export async function deleteExpense(req: Request, res: Response) {
       message: "Biaya operasional berhasil dihapus.",
     });
   } catch (error) {
-    console.error("DeleteExpense error:", error);
+    logError("DeleteExpense error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat menghapus biaya operasional.",

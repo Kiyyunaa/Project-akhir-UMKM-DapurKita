@@ -3,6 +3,8 @@ import bcrypt from "bcrypt";
 import db from "../database/database";
 import { generateToken } from "../config/jwt";
 import { mapUserRow, roleToDb } from "../database/mappers";
+import { disconnectUserSockets } from "../sockets/notification.socket";
+import { logError } from "../middlewares/error.middleware";
 
 // Ambil alamat utama pengguna (schema menyimpan alamat di tabel terpisah)
 async function getPrimaryAddress(userId: number): Promise<string | null> {
@@ -17,12 +19,14 @@ async function getPrimaryAddress(userId: number): Promise<string | null> {
 
 export async function register(req: Request, res: Response) {
   let connection: Awaited<ReturnType<typeof db.getConnection>> | null = null;
+  let transactionStarted = false;
 
   try {
     const { name, email, password, phone, address } = req.body;
 
     connection = await db.getConnection();
     await connection.beginTransaction();
+    transactionStarted = true;
 
     // Cek email yang sudah terdaftar
     const [existing]: any = await connection.execute(
@@ -32,6 +36,7 @@ export async function register(req: Request, res: Response) {
 
     if (existing.length > 0) {
       await connection.rollback();
+      transactionStarted = false;
 
       return res.status(409).json({
         message: "Email sudah terdaftar. Silakan gunakan email lain.",
@@ -70,6 +75,7 @@ export async function register(req: Request, res: Response) {
   token_version: 0,
 });
     await connection.commit();
+    transactionStarted = false;
 
     return res.status(201).json({
       message: "Registrasi berhasil.",
@@ -83,19 +89,22 @@ export async function register(req: Request, res: Response) {
       },
       token,
     });
-  } catch (error: any) {
-    if (connection) {
-      await connection.rollback();
+    } catch (error: any) {
+    if (connection && transactionStarted) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        logError("Register rollback error:", rollbackError);
+      }
     }
 
-    // Menangani kemungkinan email duplikat
     if (error.code === "ER_DUP_ENTRY") {
       return res.status(409).json({
         message: "Email sudah terdaftar. Silakan gunakan email lain.",
       });
     }
 
-    console.error("Register error:", error);
+    logError("Register error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server saat registrasi.",
@@ -104,7 +113,6 @@ export async function register(req: Request, res: Response) {
     connection?.release();
   }
 }
-
 // 2. Login Akun (User & Admin)
 
 export async function login(req: Request, res: Response) {
@@ -171,7 +179,7 @@ export async function login(req: Request, res: Response) {
       token,
     });
   } catch (error) {
-    console.error("Login error:", error);
+    logError("Login error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server saat login.",
@@ -206,7 +214,7 @@ export async function getProfile(req: Request, res: Response) {
       data: mapUserRow(users[0]),
     });
   } catch (error) {
-    console.error("GetProfile error:", error);
+    logError("GetProfile error:", error);
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",
     });
@@ -214,56 +222,139 @@ export async function getProfile(req: Request, res: Response) {
 }
 
 // 4. Update Profil Pengguna
+
 export async function updateProfile(req: Request, res: Response) {
+  const connection = await db.getConnection();
+  let transactionStarted = false;
+
   try {
     const userId = req.user!.id;
     const { name, phone, address } = req.body;
 
-    await db.execute(
-      `UPDATE pengguna SET
-         nama_pengguna = COALESCE(?, nama_pengguna),
-         telepon = COALESCE(?, telepon)
-       WHERE id = ?`,
-      [name || null, phone || null, userId]
+    await connection.beginTransaction();
+    transactionStarted = true;
+
+    const [userRows]: any = await connection.execute(
+      `SELECT nama_pengguna, telepon
+       FROM pengguna
+       WHERE id = ?
+       LIMIT 1
+       FOR UPDATE`,
+      [userId]
     );
 
-    // Alamat ada di tabel terpisah: update bila sudah ada, jika tidak buat baru
-    if (address) {
-      const [updated]: any = await db.execute(
-        `UPDATE alamat SET
-           detail_alamat = ?,
-           nama_penerima = COALESCE(?, nama_penerima),
+    if (userRows.length === 0) {
+      await connection.rollback();
+      transactionStarted = false;
+
+      return res.status(404).json({
+        message: "Pengguna tidak ditemukan.",
+      });
+    }
+
+    const currentUser = userRows[0];
+
+    await connection.execute(
+      `UPDATE pengguna
+       SET nama_pengguna = COALESCE(?, nama_pengguna),
            telepon = COALESCE(?, telepon)
+       WHERE id = ?`,
+      [name ?? null, phone ?? null, userId]
+    );
+
+    if (address !== undefined) {
+      const [updated]: any = await connection.execute(
+        `UPDATE alamat
+         SET detail_alamat = ?,
+             nama_penerima = ?,
+             telepon = ?
          WHERE pengguna_id = ? AND utama = TRUE`,
-        [address, name || null, phone || null, userId]
+        [
+          address,
+          name ?? currentUser.nama_pengguna,
+          phone ?? currentUser.telepon ?? "",
+          userId,
+        ]
       );
 
       if (updated.affectedRows === 0) {
-        await db.execute(
-          `INSERT INTO alamat (pengguna_id, nama_penerima, telepon, detail_alamat, utama)
+        await connection.execute(
+          `INSERT INTO alamat
+           (pengguna_id, nama_penerima, telepon, detail_alamat, utama)
            VALUES (?, ?, ?, ?, TRUE)`,
-          [userId, name || "Pengguna", phone || "", address]
+          [
+            userId,
+            name ?? currentUser.nama_pengguna,
+            phone ?? currentUser.telepon ?? "",
+            address,
+          ]
         );
       }
     }
 
-    const [users]: any = await db.execute(
-      `SELECT p.id, p.nama_pengguna AS name, p.email, p.telepon AS phone, p.peran,
-              a.detail_alamat AS address
+    const [users]: any = await connection.execute(
+      `SELECT
+         p.id,
+         p.nama_pengguna AS name,
+         p.email,
+         p.telepon AS phone,
+         p.peran,
+         a.detail_alamat AS address
        FROM pengguna p
-       LEFT JOIN alamat a ON a.pengguna_id = p.id AND a.utama = TRUE
-       WHERE p.id = ? LIMIT 1`,
+       LEFT JOIN alamat a
+         ON a.pengguna_id = p.id AND a.utama = TRUE
+       WHERE p.id = ?
+       LIMIT 1`,
       [userId]
     );
 
+    await connection.commit();
+    transactionStarted = false;
+
     return res.status(200).json({
       message: "Profil berhasil diperbarui.",
-      data: mapUserRow(users[0] || {}),
+      data: mapUserRow(users[0]),
     });
   } catch (error) {
-    console.error("UpdateProfile error:", error);
+    if (transactionStarted) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        logError("UpdateProfile rollback error:", rollbackError);
+      }
+    }
+
+    logError("UpdateProfile error:", error);
+
     return res.status(500).json({
       message: "Terjadi kesalahan pada server saat memperbarui profil.",
+    });
+  } finally {
+    connection.release();
+  }
+}
+
+// 5. Logout: invalidasi seluruh token lama pengguna.
+export async function logout(req: Request, res: Response) {
+  try {
+    const userId = req.user!.id;
+
+    await db.execute(
+      "UPDATE pengguna SET token_version = token_version + 1 WHERE id = ?",
+      [userId]
+    );
+
+    // Sesi sudah dicabut di DB; putuskan socket lama agar tidak menerima notifikasi.
+    disconnectUserSockets(userId);
+
+    return res.status(200).json({
+      message: "Logout berhasil.",
+    });
+  } catch (error) {
+    logError("Logout error:", error);
+
+    return res.status(500).json({
+      message: "Terjadi kesalahan pada server saat logout.",
     });
   }
 }
