@@ -1,3 +1,5 @@
+/// <reference path="./types/express.d.ts" />
+
 import http from "http";
 import dotenv from "dotenv";
 import type { Application } from "express";
