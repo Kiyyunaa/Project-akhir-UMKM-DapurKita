@@ -5,7 +5,11 @@ import {
   uploadToCloudinary,
   deleteFromCloudinary,
 } from "../config/cloudinary";
-import { notifyNewProduct } from "../sockets/notification.socket";
+import {
+  notifyNewProduct,
+  notifyStockUpdated,
+} from "../sockets/notification.socket";
+import { logError } from "../middlewares/error.middleware";
 
 const PRODUCT_SELECT = `
   p.id,
@@ -95,7 +99,7 @@ export async function getAllProducts(req: Request, res: Response) {
       data: products,
     });
   } catch (error) {
-    console.error("GetAllProducts error:", error);
+    logError("GetAllProducts error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server saat mengambil produk.",
@@ -133,7 +137,7 @@ export async function getProductById(req: Request, res: Response) {
       data: products[0],
     });
   } catch (error) {
-    console.error("GetProductById error:", error);
+    logError("GetProductById error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",
@@ -211,7 +215,7 @@ export async function createProduct(req: Request, res: Response) {
     try {
       notifyNewProduct(productData);
     } catch (error) {
-      console.error("NotifyNewProduct error:", error);
+      logError("NotifyNewProduct error:", error);
     }
 
     return res.status(201).json({
@@ -219,14 +223,14 @@ export async function createProduct(req: Request, res: Response) {
       data: productData,
     });
   } catch (error) {
-    console.error("CreateProduct error:", error);
+    logError("CreateProduct error:", error);
 
     // Bersihkan gambar jika penyimpanan produk gagal
     if (uploadedPublicId && !productCreated) {
       try {
         await deleteFromCloudinary(uploadedPublicId);
       } catch (cleanupError) {
-        console.error("Cloudinary cleanup error:", cleanupError);
+        logError("Cloudinary cleanup error:", cleanupError);
       }
     }
 
@@ -344,8 +348,17 @@ export async function updateProduct(req: Request, res: Response) {
       try {
         await deleteFromCloudinary(oldImagePublicId);
       } catch (cleanupError) {
-        console.error("Old image cleanup error:", cleanupError);
+        logError("Old image cleanup error:", cleanupError);
       }
+    }
+
+    const oldStock = Number(existing[0].stok);
+    const newStock = Number(updated[0]?.stock ?? oldStock);
+    const oldAvailable = Number(existing[0].tersedia) === 1;
+    const newAvailable = Number(updated[0]?.is_available ?? existing[0].tersedia) === 1;
+
+    if (oldStock !== newStock || oldAvailable !== newAvailable) {
+      notifyStockUpdated(id, newStock, newAvailable);
     }
 
     return res.status(200).json({
@@ -353,14 +366,14 @@ export async function updateProduct(req: Request, res: Response) {
       data: updated[0],
     });
   } catch (error) {
-    console.error("UpdateProduct error:", error);
+    logError("UpdateProduct error:", error);
 
     // Hapus gambar baru jika proses update database gagal
     if (uploadedPublicId && !updateCompleted) {
       try {
         await deleteFromCloudinary(uploadedPublicId);
       } catch (cleanupError) {
-        console.error("Cloudinary cleanup error:", cleanupError);
+        logError("Cloudinary cleanup error:", cleanupError);
       }
     }
 
@@ -402,7 +415,7 @@ export async function deleteProduct(req: Request, res: Response) {
       try {
         await deleteFromCloudinary(products[0].gambar_public_id);
       } catch (cleanupError) {
-        console.error("Cloudinary delete error:", cleanupError);
+        logError("Cloudinary delete error:", cleanupError);
       }
     }
 
@@ -410,7 +423,7 @@ export async function deleteProduct(req: Request, res: Response) {
       message: "Produk berhasil dihapus.",
     });
   } catch (error) {
-    console.error("DeleteProduct error:", error);
+    logError("DeleteProduct error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat menghapus produk.",

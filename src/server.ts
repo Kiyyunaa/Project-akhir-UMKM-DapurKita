@@ -1,34 +1,49 @@
 import http from "http";
 import dotenv from "dotenv";
-import app from "./app";
-import { initSocket } from "./sockets/notification.socket";
-import { seedAdmin } from "./database/seeders/admin.seeder";
-import { initializeDatabase } from "./database/migrate";
+import type { Application } from "express";
+import { logError } from "./middlewares/error.middleware";
 
 dotenv.config({ path: "backend/.env" });
 
-const port = Number(process.env.port || process.env.PORT) || 5000;
+// Memuat aplikasi setelah environment tersedia
+const app = (
+  require("./application") as { default: Application }
+).default;
 
-const server = http.createServer(app);
+const isVercel = Boolean(process.env.VERCEL);
 
-// Inisialisasi Socket.io
-initSocket(server);
+// Vercel memakai app Express sebagai handler REST. Socket.IO, migrasi, dan
+// seeder tetap dijalankan hanya pada host Node persisten (non-Vercel).
+if (!isVercel) {
+  const { initSocket } = require("./sockets/notification.socket") as typeof import("./sockets/notification.socket");
 
-async function startServer() {
-  try {
-    await initializeDatabase();
-    console.log("Database berhasil diinisialisasi.");
+  const port = Number(process.env.PORT || process.env.port) || 5000;
+  const server = http.createServer(app);
 
-    await seedAdmin();
+  initSocket(server);
 
-    server.listen(port, () => {
-      console.log(`DapurKita API berjalan di port ${port}`);
-      console.log(`Akses lokal: http://localhost:${port}`);
-    });
-  } catch (error) {
-    console.error("Gagal menjalankan server:", error);
-    process.exit(1);
+  async function startServer(): Promise<void> {
+    try {
+      const { initializeDatabase } = require("./database/migrate") as typeof import("./database/migrate");
+      const { seedAdmin } = require("./database/seeders/admin.seeder") as typeof import("./database/seeders/admin.seeder");
+
+      await initializeDatabase();
+      console.log("Database berhasil diinisialisasi.");
+
+      await seedAdmin();
+
+      server.listen(port, () => {
+        console.log(`DapurKita API berjalan di port ${port}`);
+        console.log(`Akses lokal: http://localhost:${port}`);
+      });
+    } catch (error) {
+      logError("Gagal menjalankan server:", error);
+      process.exit(1);
+    }
   }
+
+  void startServer();
 }
 
-startServer();
+// Vercel mendeteksi Express melalui module.exports = app (type: commonjs).
+export = app;

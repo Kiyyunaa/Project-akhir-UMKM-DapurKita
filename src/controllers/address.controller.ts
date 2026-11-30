@@ -1,6 +1,6 @@
-
 import type { Request, Response } from "express";
 import db from "../database/database";
+import { logError } from "../middlewares/error.middleware";
 
 // Mengambil seluruh alamat milik pengguna
 export async function getMyAddresses(req: Request, res: Response) {
@@ -25,15 +25,14 @@ export async function getMyAddresses(req: Request, res: Response) {
        FROM alamat
        WHERE pengguna_id = ?
        ORDER BY utama DESC, id DESC`,
-      [userId]
-    );
+      [userId]);
 
     return res.status(200).json({
       message: "Berhasil mengambil daftar alamat.",
       data: rows,
     });
   } catch (error) {
-    console.error("GetMyAddresses error:", error);
+    logError("GetMyAddresses error:", error);
     return res.status(500).json({
       message: "Terjadi kesalahan saat mengambil alamat.",
     });
@@ -84,7 +83,7 @@ export async function getAddressById(req: Request, res: Response) {
       data: rows[0],
     });
   } catch (error) {
-    console.error("GetAddressById error:", error);
+    logError("GetAddressById error:", error);
     return res.status(500).json({
       message: "Terjadi kesalahan saat mengambil detail alamat.",
     });
@@ -196,11 +195,11 @@ export async function createAddress(req: Request, res: Response) {
       try {
         await connection.rollback();
       } catch (rollbackError) {
-        console.error("CreateAddress rollback error:", rollbackError);
+        logError("CreateAddress rollback error:", rollbackError);
       }
     }
 
-    console.error("CreateAddress error:", error);
+    logError("CreateAddress error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat menambahkan alamat.",
@@ -273,7 +272,7 @@ export async function updateAddress(req: Request, res: Response) {
       message: "Alamat berhasil diperbarui.",
     });
   } catch (error) {
-    console.error("UpdateAddress error:", error);
+    logError("UpdateAddress error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat memperbarui alamat.",
@@ -361,11 +360,11 @@ export async function deleteAddress(req: Request, res: Response) {
       try {
         await connection.rollback();
       } catch (rollbackError) {
-        console.error("DeleteAddress rollback error:", rollbackError);
+        logError("DeleteAddress rollback error:", rollbackError);
       }
     }
 
-    console.error("DeleteAddress error:", error);
+    logError("DeleteAddress error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat menghapus alamat.",
@@ -443,11 +442,11 @@ export async function setPrimaryAddress(req: Request, res: Response) {
       try {
         await connection.rollback();
       } catch (rollbackError) {
-        console.error("SetPrimaryAddress rollback error:", rollbackError);
+        logError("SetPrimaryAddress rollback error:", rollbackError);
       }
     }
 
-    console.error("SetPrimaryAddress error:", error);
+    logError("SetPrimaryAddress error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat mengubah alamat utama.",

@@ -1,5 +1,6 @@
 import bcrypt from "bcrypt";
 import db from "./database";
+import { logError } from "../middlewares/error.middleware";
 
 // Schema mengikuti database `db_DapurKita` yang dipakai di Aiven.
 // Semua statement bersifat idempoten sehingga aman dijalankan berulang kali.
@@ -159,15 +160,36 @@ const schemaStatements: string[] = [
 
 // Kolom tambahan yang dibutuhkan API bila tabel sudah dibuat sebelumnya
 // (MySQL tidak mendukung ADD COLUMN IF NOT EXISTS, jadi dicek dulu).
-const additionalColumns: Array<{ table: string; column: string; definition: string }> = [
-  { table: "pembayaran", column: "bukti_url", definition: "TEXT NULL" },
-  { table: "pembayaran", column: "bukti_public_id", definition: "VARCHAR(150) NULL" },
+const additionalColumns: Array<{
+  table: string;
+  column: string;
+  definition: string;
+}> = [
+  {
+    table: "pengguna",
+    column: "token_version",
+    definition: "INT NOT NULL DEFAULT 0",
+  },
+  {
+    table: "pembayaran",
+    column: "bukti_url",
+    definition: "TEXT NULL",
+  },
+  {
+    table: "pembayaran",
+    column: "bukti_public_id",
+    definition: "VARCHAR(150) NULL",
+  },
   {
     table: "notifikasi",
     column: "peran",
     definition: "ENUM('user', 'admin', 'all') NOT NULL DEFAULT 'all'",
   },
-  { table: "notifikasi", column: "data", definition: "JSON NULL" },
+  {
+    table: "notifikasi",
+    column: "data",
+    definition: "JSON NULL",
+  },
 ];
 
 async function ensureColumn(table: string, column: string, definition: string): Promise<void> {
@@ -206,6 +228,11 @@ async function hashPlainTextPasswords(): Promise<void> {
   }
 }
 
+function shouldMigratePlainTextPasswords(): boolean {
+  const flag = process.env.RUN_LEGACY_PASSWORD_MIGRATION?.trim().toLowerCase();
+  return flag === "true" || flag === "1" || flag === "yes";
+}
+
 // Dipanggil saat server start sebelum seeder.
 export async function initializeDatabase(): Promise<void> {
   for (const statement of schemaStatements) {
@@ -216,7 +243,13 @@ export async function initializeDatabase(): Promise<void> {
     await ensureColumn(column.table, column.column, column.definition);
   }
 
-  await hashPlainTextPasswords();
+  if (shouldMigratePlainTextPasswords()) {
+    await hashPlainTextPasswords();
+  } else {
+    console.log(
+      "Migrasi password plaintext dilewati. Set RUN_LEGACY_PASSWORD_MIGRATION=true bila memang diperlukan."
+    );
+  }
 }
 
 // Mendukung menjalankan langsung: npx tsx src/database/migrate.ts
@@ -227,7 +260,7 @@ if (require.main === module) {
       process.exit(0);
     })
     .catch((error) => {
-      console.error("Gagal inisialisasi skema database:", error);
+      logError("Gagal inisialisasi skema database:", error);
       process.exit(1);
     });
 }

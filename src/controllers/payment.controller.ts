@@ -1,7 +1,11 @@
 import type { Request, Response } from "express";
 import db from "../database/database";
-import { uploadToCloudinary } from "../config/cloudinary";
+import {
+  uploadToCloudinary,
+  deleteFromCloudinary,
+} from "../config/cloudinary";
 import { mapPaymentRow, paymentStatusToDb } from "../database/mappers";
+import { logError } from "../middlewares/error.middleware";
 
 const PAYMENT_SELECT = `
   p.id,
@@ -19,6 +23,10 @@ const PAYMENT_SELECT = `
 
 // 1. Unggah Bukti Pembayaran (User)
 export async function uploadPaymentProof(req: Request, res: Response) {
+  let connection: Awaited<ReturnType<typeof db.getConnection>> | undefined;
+  let transactionStarted = false;
+  let uploadedPublicId: string | null = null;
+
   try {
     const orderId = Number(req.params.orderId);
     const userId = req.user!.id;
@@ -35,16 +43,25 @@ export async function uploadPaymentProof(req: Request, res: Response) {
       });
     }
 
-    const [payments]: any = await db.execute(
-      `SELECT p.pesanan_id, p.metode_pembayaran, p.status_pembayaran
+    connection = await db.getConnection();
+    await connection.beginTransaction();
+    transactionStarted = true;
+
+    const [payments]: any = await connection.execute(
+      `SELECT p.pesanan_id, p.metode_pembayaran, p.status_pembayaran,
+              p.bukti_public_id
        FROM pembayaran p
        JOIN pesanan o ON p.pesanan_id = o.id
        WHERE p.pesanan_id = ? AND o.pengguna_id = ?
-       LIMIT 1`,
+       LIMIT 1
+       FOR UPDATE`,
       [orderId, userId]
     );
 
     if (payments.length === 0) {
+      await connection.rollback();
+      transactionStarted = false;
+
       return res.status(404).json({
         message: "Pesanan atau data pembayaran tidak ditemukan.",
       });
@@ -57,28 +74,48 @@ export async function uploadPaymentProof(req: Request, res: Response) {
         payment.metode_pembayaran
       )
     ) {
+      await connection.rollback();
+      transactionStarted = false;
+
       return res.status(400).json({
         message: "Bukti pembayaran hanya berlaku untuk transfer dan QRIS.",
       });
     }
 
     if (payment.status_pembayaran !== "tertunda") {
+      await connection.rollback();
+      transactionStarted = false;
+
       return res.status(400).json({
         message: "Bukti pembayaran hanya dapat diunggah saat pembayaran belum diselesaikan.",
       });
     }
 
+    const oldPublicId = payment.bukti_public_id;
+
     const uploadResult = await uploadToCloudinary(
       req.file.buffer,
       "dapurkita/payments"
     );
+    uploadedPublicId = uploadResult.public_id;
 
-    await db.execute(
+    await connection.execute(
       `UPDATE pembayaran
        SET bukti_url = ?, bukti_public_id = ?
        WHERE pesanan_id = ?`,
       [uploadResult.secure_url, uploadResult.public_id, orderId]
     );
+
+    await connection.commit();
+    transactionStarted = false;
+
+    if (oldPublicId && oldPublicId !== uploadedPublicId) {
+      try {
+        await deleteFromCloudinary(oldPublicId);
+      } catch (cleanupError) {
+        logError("Old payment proof cleanup error:", cleanupError);
+      }
+    }
 
     return res.status(200).json({
       message: "Bukti pembayaran berhasil diunggah.",
@@ -88,11 +125,29 @@ export async function uploadPaymentProof(req: Request, res: Response) {
       },
     });
   } catch (error) {
-    console.error("UploadPaymentProof error:", error);
+    if (connection && transactionStarted) {
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        logError("UploadPaymentProof rollback error:", rollbackError);
+      }
+    }
+
+    if (uploadedPublicId) {
+      try {
+        await deleteFromCloudinary(uploadedPublicId);
+      } catch (cleanupError) {
+        logError("New payment proof cleanup error:", cleanupError);
+      }
+    }
+
+    logError("UploadPaymentProof error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat mengunggah bukti pembayaran.",
     });
+  } finally {
+    connection?.release();
   }
 }
 
@@ -155,6 +210,34 @@ export async function updatePaymentStatus(req: Request, res: Response) {
       });
     }
 
+    // Jangan izinkan pesanan yang sudah dibatalkan ditandai lunas.
+    // Pengecekan dilakukan dalam transaksi yang sama dengan update pembayaran.
+    if (dbStatus === "dibayar") {
+      const [orders]: any = await connection.execute(
+        `SELECT status FROM pesanan WHERE id = ? LIMIT 1 FOR UPDATE`,
+        [orderId]
+      );
+
+      if (orders.length === 0) {
+        await connection.rollback();
+        transactionStarted = false;
+
+        return res.status(404).json({
+          message: "Pesanan tidak ditemukan.",
+        });
+      }
+
+      if (orders[0].status === "dibatalkan") {
+        await connection.rollback();
+        transactionStarted = false;
+
+        return res.status(400).json({
+          message:
+            "Pesanan sudah dibatalkan. Pembayaran tidak dapat ditandai lunas.",
+        });
+      }
+    }
+
     const paidAt = dbStatus === "dibayar" ? new Date() : null;
 
     await connection.execute(
@@ -180,7 +263,7 @@ export async function updatePaymentStatus(req: Request, res: Response) {
       transactionStarted = false;
     }
 
-    console.error("UpdatePaymentStatus error:", error);
+    logError("UpdatePaymentStatus error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat memperbarui status pembayaran.",
@@ -232,7 +315,7 @@ export async function getPaymentByOrderId(req: Request, res: Response) {
       data: mapPaymentRow(payments[0]),
     });
   } catch (error) {
-    console.error("GetPaymentByOrderId error:", error);
+    logError("GetPaymentByOrderId error:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",

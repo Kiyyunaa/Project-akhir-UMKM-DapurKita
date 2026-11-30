@@ -1,11 +1,30 @@
 import bcrypt from "bcrypt";
 import db from "../database";
+import { logError } from "../../middlewares/error.middleware";
 
-// Fungsi seeder untuk membuat akun admin DapurKita secara otomatis
-export async function seedAdmin() {
-  const email = process.env.admin_email || process.env.ADMIN_EMAIL || "admin@dapurkita.com";
-  const password = process.env.admin_password || process.env.ADMIN_PASSWORD || "AdminDapurKita2026!";
-  const name = process.env.admin_name || process.env.ADMIN_NAME || "Super Admin DapurKita";
+export async function seedAdmin(): Promise<void> {
+  const email =
+    process.env.ADMIN_EMAIL?.trim() ||
+    process.env.admin_email?.trim();
+
+  const password =
+    process.env.ADMIN_PASSWORD ||
+    process.env.admin_password;
+
+  const name =
+    process.env.ADMIN_NAME?.trim() ||
+    process.env.admin_name?.trim() ||
+    "Super Admin DapurKita";
+
+  if (!email || !password) {
+    throw new Error(
+      "ADMIN_EMAIL dan ADMIN_PASSWORD wajib dikonfigurasi."
+    );
+  }
+
+  if (password.trim().length === 0) {
+    throw new Error("ADMIN_PASSWORD tidak boleh kosong.");
+  }
 
   try {
     const [rows]: any = await db.execute(
@@ -14,6 +33,7 @@ export async function seedAdmin() {
     );
 
     if (rows.length > 0) {
+      console.log("Akun admin sudah tersedia.");
       return;
     }
 
@@ -25,9 +45,9 @@ export async function seedAdmin() {
       [name, email, hashedPassword]
     );
 
-    console.log(`Akun admin DapurKita berhasil dibuat: ${email}`);
+    console.log("Akun admin berhasil dibuat.");
   } catch (error) {
-    console.error("Gagal menjalankan seed admin:", error);
+    logError("Gagal menjalankan seed admin:", error);
     throw error;
   }
 }
