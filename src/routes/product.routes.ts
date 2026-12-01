@@ -14,9 +14,25 @@ router.get("/", getAllProducts);
 router.get("/:id", getProductById);
 
 // Endpoint khusus Admin
-router.post("/",authMiddleware,adminMiddleware, upload.single("image"), validateImage,validateMiddleware(createProductSchema),createProduct);
+router.post(
+  "/",
+  authMiddleware,
+  adminMiddleware,
+  upload.single("image"),
+  validateImage,
+  validateMiddleware(createProductSchema),
+  createProduct
+);
 
-router.put("/:id",authMiddleware,adminMiddleware,upload.single("image"),validateImage,validateMiddleware(updateProductSchema),updateProduct);
+router.put(
+  "/:id",
+  authMiddleware,
+  adminMiddleware,
+  upload.single("image"),
+  validateImage,
+  validateMiddleware(updateProductSchema),
+  updateProduct
+);
 
 router.delete("/:id", authMiddleware, adminMiddleware, deleteProduct);
 
