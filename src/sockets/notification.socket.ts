@@ -17,7 +17,7 @@ const allowedOrigins = (
 
 function getHandshakeToken(socket: Socket): string | undefined {
   // Flutter mengirim token lewat extraHeaders Authorization: Bearer <token>,
-  // sementara client lain memakai auth.token. Terima keduanya.
+  // sementara klien lain memakai auth.token. Terima keduanya.
   const authToken = socket.handshake.auth?.token;
   if (typeof authToken === "string" && authToken.trim()) {
     return authToken.trim();
@@ -48,7 +48,7 @@ export function initSocket(server: HttpServer): Server {
         return callback(null, true);
       }
 
-      return callback("Origin tidak diizinkan.", false);
+      return callback("Asal permintaan tidak diizinkan.", false);
     },
   });
 
@@ -90,7 +90,7 @@ export function initSocket(server: HttpServer): Server {
 
       if (decoded.token_version !== users[0].token_version) {
         return next(
-          new Error("Sesi sudah tidak berlaku. Silakan login kembali.")
+          new Error("Sesi sudah tidak berlaku. Silakan masuk kembali.")
         );
       }
 
@@ -116,8 +116,8 @@ export function initSocket(server: HttpServer): Server {
   return io;
 }
 
-// Putuskan koneksi milik pengguna saat sesinya dicabut (logout manual).
-// Hanya room user_<id> yang terkena; socket admin/user lain tidak diganggu.
+// Putuskan koneksi milik pengguna saat sesinya dicabut (keluar manual).
+// Hanya ruang user_<id> yang terkena; socket admin/pengguna lain tidak diganggu.
 // Tidak melakukan apa pun jika Socket.IO tidak diinisialisasi (mis. Vercel).
 export function disconnectUserSockets(userId: number): void {
   if (!io) return;
@@ -140,7 +140,7 @@ export function notifyAdminNewOrder(orderData: {
   });
 }
 
-// Notifikasi perubahan status pesanan untuk User
+// Notifikasi perubahan status pesanan untuk Pengguna
 export function notifyUserOrderStatus(
   userId: number,
   orderData: {
@@ -157,7 +157,7 @@ export function notifyUserOrderStatus(
   });
 }
 
-// Notifikasi produk baru untuk seluruh User
+// Notifikasi produk baru untuk seluruh Pengguna
 export function notifyNewProduct(productData: any) {
   if (!io) return;
 

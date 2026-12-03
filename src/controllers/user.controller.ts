@@ -48,7 +48,7 @@ export async function getAllUsers(_req: Request, res: Response) {
       data: rows.map(mapUserRow),
     });
   } catch (error) {
-    logError("GetAllUsers error:", error);
+    logError("Gagal mengambil data pengguna:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server saat mengambil data pengguna.",
@@ -86,7 +86,7 @@ export async function getUserById(req: Request, res: Response) {
       data: mapUserRow(rows[0]),
     });
   } catch (error) {
-    logError("GetUserById error:", error);
+    logError("Gagal mengambil detail pengguna:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",

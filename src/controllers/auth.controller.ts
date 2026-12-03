@@ -6,7 +6,7 @@ import { mapUserRow, roleToDb } from "../database/mappers";
 import { disconnectUserSockets } from "../sockets/notification.socket";
 import { logError } from "../middlewares/error.middleware";
 
-// Ambil alamat utama pengguna (schema menyimpan alamat di tabel terpisah)
+// Ambil alamat utama pengguna (skema menyimpan alamat di tabel terpisah)
 async function getPrimaryAddress(userId: number): Promise<string | null> {
   const [rows]: any = await db.execute(
     "SELECT detail_alamat AS address FROM alamat WHERE pengguna_id = ? AND utama = TRUE LIMIT 1",
@@ -15,7 +15,7 @@ async function getPrimaryAddress(userId: number): Promise<string | null> {
   return rows[0]?.address ?? null;
 }
 
-// 1. Registrasi Akun Pengguna Baru (Role otomatis 'user')
+// 1. Registrasi Akun Pengguna Baru (Peran otomatis 'user')
 
 export async function register(req: Request, res: Response) {
   let connection: Awaited<ReturnType<typeof db.getConnection>> | null = null;
@@ -43,7 +43,7 @@ export async function register(req: Request, res: Response) {
       });
     }
 
-    // Hash password
+    // Hash kata sandi
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // Simpan akun pengguna
@@ -94,7 +94,7 @@ export async function register(req: Request, res: Response) {
       try {
         await connection.rollback();
       } catch (rollbackError) {
-        logError("Register rollback error:", rollbackError);
+        logError("Gagal membatalkan transaksi registrasi:", rollbackError);
       }
     }
 
@@ -104,7 +104,7 @@ export async function register(req: Request, res: Response) {
       });
     }
 
-    logError("Register error:", error);
+    logError("Gagal registrasi:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server saat registrasi.",
@@ -113,7 +113,7 @@ export async function register(req: Request, res: Response) {
     connection?.release();
   }
 }
-// 2. Login Akun (User & Admin)
+// 2. Masuk Akun (Pengguna & Admin)
 
 export async function login(req: Request, res: Response) {
   try {
@@ -145,7 +145,7 @@ export async function login(req: Request, res: Response) {
       });
     }
 
-    // Periksa password
+    // Periksa kata sandi
     const passwordValid = await bcrypt.compare(password, user.password);
 
     if (!passwordValid) {
@@ -167,7 +167,7 @@ export async function login(req: Request, res: Response) {
 });
 
     return res.status(200).json({
-      message: "Login berhasil.",
+      message: "Masuk berhasil.",
       data: {
         id: user.id,
         name: user.name,
@@ -179,16 +179,16 @@ export async function login(req: Request, res: Response) {
       token,
     });
   } catch (error) {
-    logError("Login error:", error);
+    logError("Gagal masuk:", error);
 
     return res.status(500).json({
-      message: "Terjadi kesalahan pada server saat login.",
+      message: "Terjadi kesalahan pada server saat masuk.",
     });
   }
 }
 
 
-// 3. Mengambil Profil Pengguna yang Sedang Login
+// 3. Mengambil Profil Pengguna yang Sedang Masuk
 export async function getProfile(req: Request, res: Response) {
   try {
     const userId = req.user!.id;
@@ -214,14 +214,14 @@ export async function getProfile(req: Request, res: Response) {
       data: mapUserRow(users[0]),
     });
   } catch (error) {
-    logError("GetProfile error:", error);
+    logError("Gagal mengambil profil:", error);
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",
     });
   }
 }
 
-// 4. Update Profil Pengguna
+// 4. Perbarui Profil Pengguna
 
 export async function updateProfile(req: Request, res: Response) {
   const connection = await db.getConnection();
@@ -320,11 +320,11 @@ export async function updateProfile(req: Request, res: Response) {
       try {
         await connection.rollback();
       } catch (rollbackError) {
-        logError("UpdateProfile rollback error:", rollbackError);
+        logError("Gagal membatalkan transaksi perbarui profil:", rollbackError);
       }
     }
 
-    logError("UpdateProfile error:", error);
+    logError("Gagal memperbarui profil:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server saat memperbarui profil.",
@@ -334,7 +334,7 @@ export async function updateProfile(req: Request, res: Response) {
   }
 }
 
-// 5. Logout: invalidasi seluruh token lama pengguna.
+// 5. Keluar: invalidasi seluruh token lama pengguna.
 export async function logout(req: Request, res: Response) {
   try {
     const userId = req.user!.id;
@@ -348,13 +348,13 @@ export async function logout(req: Request, res: Response) {
     disconnectUserSockets(userId);
 
     return res.status(200).json({
-      message: "Logout berhasil.",
+      message: "Keluar berhasil.",
     });
   } catch (error) {
-    logError("Logout error:", error);
+    logError("Gagal keluar:", error);
 
     return res.status(500).json({
-      message: "Terjadi kesalahan pada server saat logout.",
+      message: "Terjadi kesalahan pada server saat keluar.",
     });
   }
 }

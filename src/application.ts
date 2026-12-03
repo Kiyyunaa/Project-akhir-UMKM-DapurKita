@@ -16,7 +16,7 @@ import { errorMiddleware } from "./middlewares/error.middleware";
 
 const app: Application = express();
 
-// Pengaturan proxy berdasarkan environment
+// Pengaturan proxy berdasarkan lingkungan
 const trustProxy = process.env.TRUST_PROXY?.trim();
 
 if (trustProxy && trustProxy !== "0" && trustProxy !== "false") {
@@ -48,18 +48,18 @@ app.use(
         return callback(null, true);
       }
 
-      return callback(new Error("Origin tidak diizinkan oleh server."));
+      return callback(new Error("Asal permintaan tidak diizinkan oleh server."));
     },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"],
   })
 );
 
-// Batas ukuran request
+// Batas ukuran permintaan
 app.use(express.json({ limit: "1mb" }));
 app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
-// Pembatasan percobaan login dan register
+// Pembatasan percobaan masuk dan registrasi
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 10,
@@ -73,14 +73,14 @@ const authLimiter = rateLimit({
 app.use("/api/auth/login", authLimiter);
 app.use("/api/auth/register", authLimiter);
 
-// Endpoint cek status API
+// Titik akhir cek status API
 app.get("/", (_req: Request, res: Response) => {
   return res.status(200).json({
-    message: "DapurKita Backend API berhasil berjalan.",
+    message: "API DapurKita berhasil berjalan.",
   });
 });
 
-// Routing API
+// Rute API
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/addresses", addressRoutes);
@@ -92,14 +92,14 @@ app.use("/api/expenses", expenseRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/notifications", notificationRoutes);
 
-// Endpoint 404
+// Titik akhir 404
 app.use((_req: Request, res: Response) => {
   return res.status(404).json({
-    message: "Endpoint tidak ditemukan.",
+    message: "Titik akhir tidak ditemukan.",
   });
 });
 
-// Penanganan error global
+// Penanganan galat global
 app.use(errorMiddleware);
 
 export default app;

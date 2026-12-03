@@ -11,7 +11,7 @@ const router = Router();
 
 router.use(authMiddleware);
 
-// Upload bukti pembayaran oleh User
+// Unggah bukti pembayaran oleh Pengguna
 router.post("/:orderId/proof",userMiddleware,upload.single("proof"),validateImage,uploadPaymentProof);
 
 // Melihat pembayaran berdasarkan pesanan

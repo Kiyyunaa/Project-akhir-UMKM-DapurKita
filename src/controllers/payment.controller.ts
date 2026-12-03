@@ -21,7 +21,7 @@ const PAYMENT_SELECT = `
   p.diperbarui_pada AS updated_at
 `;
 
-// 1. Unggah Bukti Pembayaran (User)
+// 1. Unggah Bukti Pembayaran (Pengguna)
 export async function uploadPaymentProof(req: Request, res: Response) {
   let connection: Awaited<ReturnType<typeof db.getConnection>> | undefined;
   let transactionStarted = false;
@@ -113,7 +113,7 @@ export async function uploadPaymentProof(req: Request, res: Response) {
       try {
         await deleteFromCloudinary(oldPublicId);
       } catch (cleanupError) {
-        logError("Old payment proof cleanup error:", cleanupError);
+        logError("Gagal membersihkan bukti pembayaran lama:", cleanupError);
       }
     }
 
@@ -129,7 +129,7 @@ export async function uploadPaymentProof(req: Request, res: Response) {
       try {
         await connection.rollback();
       } catch (rollbackError) {
-        logError("UploadPaymentProof rollback error:", rollbackError);
+        logError("Gagal membatalkan transaksi unggah bukti pembayaran:", rollbackError);
       }
     }
 
@@ -137,11 +137,11 @@ export async function uploadPaymentProof(req: Request, res: Response) {
       try {
         await deleteFromCloudinary(uploadedPublicId);
       } catch (cleanupError) {
-        logError("New payment proof cleanup error:", cleanupError);
+        logError("Gagal membersihkan bukti pembayaran baru:", cleanupError);
       }
     }
 
-    logError("UploadPaymentProof error:", error);
+    logError("Gagal mengunggah bukti pembayaran:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat mengunggah bukti pembayaran.",
@@ -152,7 +152,7 @@ export async function uploadPaymentProof(req: Request, res: Response) {
 }
 
 
-// 2. Update Status Pembayaran (Admin)
+// 2. Perbarui Status Pembayaran (Admin)
 
 export async function updatePaymentStatus(req: Request, res: Response) {
   let connection: Awaited<ReturnType<typeof db.getConnection>> | undefined;
@@ -211,7 +211,7 @@ export async function updatePaymentStatus(req: Request, res: Response) {
     }
 
     // Jangan izinkan pesanan yang sudah dibatalkan ditandai lunas.
-    // Pengecekan dilakukan dalam transaksi yang sama dengan update pembayaran.
+    // Pengecekan dilakukan dalam transaksi yang sama dengan pembaruan pembayaran.
     if (dbStatus === "dibayar") {
       const [orders]: any = await connection.execute(
         `SELECT status FROM pesanan WHERE id = ? LIMIT 1 FOR UPDATE`,
@@ -263,7 +263,7 @@ export async function updatePaymentStatus(req: Request, res: Response) {
       transactionStarted = false;
     }
 
-    logError("UpdatePaymentStatus error:", error);
+    logError("Gagal memperbarui status pembayaran:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat memperbarui status pembayaran.",
@@ -273,7 +273,7 @@ export async function updatePaymentStatus(req: Request, res: Response) {
   }
 }
 
-// 3. Ambil Detail Pembayaran Berdasarkan Order ID
+// 3. Ambil Detail Pembayaran Berdasarkan ID Pesanan
 export async function getPaymentByOrderId(req: Request, res: Response) {
   try {
     const orderId = Number(req.params.orderId);
@@ -315,7 +315,7 @@ export async function getPaymentByOrderId(req: Request, res: Response) {
       data: mapPaymentRow(payments[0]),
     });
   } catch (error) {
-    logError("GetPaymentByOrderId error:", error);
+    logError("Gagal mengambil data pembayaran:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",

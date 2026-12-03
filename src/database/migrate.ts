@@ -2,8 +2,8 @@ import bcrypt from "bcrypt";
 import db from "./database";
 import { logError } from "../middlewares/error.middleware";
 
-// Schema mengikuti database `db_DapurKita` yang dipakai di Aiven.
-// Semua statement bersifat idempoten sehingga aman dijalankan berulang kali.
+// Skema mengikuti basis data `db_DapurKita` yang dipakai di Aiven.
+// Semua pernyataan bersifat idempoten sehingga aman dijalankan berulang kali.
 const schemaStatements: string[] = [
   `CREATE TABLE IF NOT EXISTS pengguna (
     id INT AUTO_INCREMENT PRIMARY KEY,
@@ -200,15 +200,15 @@ async function ensureColumn(table: string, column: string, definition: string): 
   );
 
   if (rows[0].total === 0) {
-    // db.query (bukan execute) dipakai karena `??` butuh escaping identifier,
-    // sedangkan prepared statement tidak bisa mengganti nama tabel/kolom.
+    // db.query (bukan execute) dipakai karena `??` butuh escape pengenal,
+    // sedangkan pernyataan siap (prepared statement) tidak bisa mengganti nama tabel/kolom.
     await db.query(`ALTER TABLE ?? ADD COLUMN ?? ${definition}`, [table, column]);
     console.log(`Kolom ${table}.${column} ditambahkan.`);
   }
 }
 
-// Data contoh awal memakai password plaintext. Ubah ke bcrypt sekali saja
-// supaya login melalui API bisa memakai bcrypt.compare.
+// Data contoh awal memakai kata sandi plaintext. Ubah ke bcrypt sekali saja
+// agar login melalui API bisa memakai bcrypt.compare.
 async function hashPlainTextPasswords(): Promise<void> {
   const [rows]: any = await db.execute(
     `SELECT id, kata_sandi FROM pengguna
@@ -233,7 +233,7 @@ function shouldMigratePlainTextPasswords(): boolean {
   return flag === "true" || flag === "1" || flag === "yes";
 }
 
-// Dipanggil saat server start sebelum seeder.
+// Dipanggil saat server mulai sebelum pengisi data awal.
 export async function initializeDatabase(): Promise<void> {
   for (const statement of schemaStatements) {
     await db.execute(statement);
@@ -247,7 +247,7 @@ export async function initializeDatabase(): Promise<void> {
     await hashPlainTextPasswords();
   } else {
     console.log(
-      "Migrasi password plaintext dilewati. Set RUN_LEGACY_PASSWORD_MIGRATION=true bila memang diperlukan."
+      "Migrasi kata sandi plaintext dilewati. Set RUN_LEGACY_PASSWORD_MIGRATION=true bila memang diperlukan."
     );
   }
 }
@@ -256,11 +256,11 @@ export async function initializeDatabase(): Promise<void> {
 if (require.main === module) {
   initializeDatabase()
     .then(() => {
-      console.log("Inisialisasi skema database berhasil.");
+      console.log("Inisialisasi skema basis data berhasil.");
       process.exit(0);
     })
     .catch((error) => {
-      logError("Gagal inisialisasi skema database:", error);
+      logError("Gagal inisialisasi skema basis data:", error);
       process.exit(1);
     });
 }

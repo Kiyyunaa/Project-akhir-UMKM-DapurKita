@@ -9,11 +9,11 @@ import { validateImage } from "../middlewares/image-validation.middleware";
 
 const router = Router();
 
-// Endpoint publik
+// Titik akhir publik
 router.get("/", getAllCategories);
 router.get("/:id", getCategoryById);
 
-// Endpoint khusus Admin
+// Titik akhir khusus Admin
 router.post("/",authMiddleware,adminMiddleware,upload.single("image"),validateImage,validateMiddleware(categorySchema),createCategory);
 
 router.put("/:id",authMiddleware,adminMiddleware,upload.single("image"),validateImage,validateMiddleware(updateCategorySchema),updateCategory);

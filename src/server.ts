@@ -7,15 +7,15 @@ import { logError } from "./middlewares/error.middleware";
 
 dotenv.config({ path: "backend/.env" });
 
-// Memuat aplikasi setelah environment tersedia
+// Memuat aplikasi setelah lingkungan tersedia
 const app = (
   require("./application") as { default: Application }
 ).default;
 
 const isVercel = Boolean(process.env.VERCEL);
 
-// Vercel memakai app Express sebagai handler REST. Socket.IO, migrasi, dan
-// seeder tetap dijalankan hanya pada host Node persisten (non-Vercel).
+// Vercel memakai aplikasi Express sebagai penangan REST. Socket.IO, migrasi, dan
+// pengisi data awal tetap dijalankan hanya pada host Node persisten (non-Vercel).
 if (!isVercel) {
   const { initSocket } = require("./sockets/notification.socket") as typeof import("./sockets/notification.socket");
 
@@ -30,7 +30,7 @@ if (!isVercel) {
       const { seedAdmin } = require("./database/seeders/admin.seeder") as typeof import("./database/seeders/admin.seeder");
 
       await initializeDatabase();
-      console.log("Database berhasil diinisialisasi.");
+      console.log("Basis data berhasil diinisialisasi.");
 
       await seedAdmin();
 
@@ -47,5 +47,5 @@ if (!isVercel) {
   void startServer();
 }
 
-// Vercel mendeteksi Express melalui module.exports = app (type: commonjs).
+// Vercel mendeteksi Express melalui module.exports = app (tipe: commonjs).
 export = app;

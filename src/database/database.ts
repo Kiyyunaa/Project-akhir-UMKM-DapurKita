@@ -35,7 +35,7 @@ const dbPort = Number(getEnv("DB_PORT", "db_port") || 3306);
 
 if (!dbHost || !dbUser || !dbPassword || !dbName) {
   throw new Error(
-    "Konfigurasi database belum lengkap. Periksa DB_HOST, DB_USER, DB_PASSWORD, dan DB_NAME."
+    "Konfigurasi basis data belum lengkap. Periksa DB_HOST, DB_USER, DB_PASSWORD, dan DB_NAME."
   );
 }
 
@@ -69,7 +69,7 @@ if (useSsl) {
     };
   } else if (isProduction) {
     throw new Error(
-      "DB_CA_CERT wajib diisi saat DB_SSL aktif di production."
+      "DB_CA_CERT wajib diisi saat DB_SSL aktif di produksi."
     );
   } else {
     sslConfig = {

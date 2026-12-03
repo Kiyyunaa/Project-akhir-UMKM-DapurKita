@@ -47,7 +47,7 @@ export async function getAllCategories(_req: Request, res: Response) {
       data: categories,
     });
   } catch (error) {
-    logError("GetAllCategories error:", error);
+    logError("Gagal mengambil daftar kategori:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server saat mengambil kategori.",
@@ -85,7 +85,7 @@ export async function getCategoryById(req: Request, res: Response) {
       data: categories[0],
     });
   } catch (error) {
-    logError("GetCategoryById error:", error);
+    logError("Gagal mengambil detail kategori:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",
@@ -135,13 +135,13 @@ export async function createCategory(req: Request, res: Response) {
       data: categories[0],
     });
   } catch (error) {
-    logError("CreateCategory error:", error);
+    logError("Gagal menambahkan kategori:", error);
 
     if (uploadedPublicId && !categoryCreated) {
       try {
         await deleteFromCloudinary(uploadedPublicId);
       } catch (cleanupError) {
-        logError("Category image cleanup error:", cleanupError);
+        logError("Gagal membersihkan gambar kategori:", cleanupError);
       }
     }
 
@@ -157,7 +157,7 @@ export async function createCategory(req: Request, res: Response) {
   }
 }
 
-// 4. Update kategori
+// 4. Perbarui kategori
 export async function updateCategory(req: Request, res: Response) {
   let uploadedPublicId: string | null = null;
   let updateCompleted = false;
@@ -237,7 +237,7 @@ export async function updateCategory(req: Request, res: Response) {
       try {
         await deleteFromCloudinary(oldImagePublicId);
       } catch (cleanupError) {
-        logError("Old category image cleanup error:", cleanupError);
+        logError("Gagal membersihkan gambar kategori lama:", cleanupError);
       }
     }
 
@@ -246,13 +246,13 @@ export async function updateCategory(req: Request, res: Response) {
       data: updated[0],
     });
   } catch (error) {
-    logError("UpdateCategory error:", error);
+    logError("Gagal memperbarui kategori:", error);
 
     if (uploadedPublicId && !updateCompleted) {
       try {
         await deleteFromCloudinary(uploadedPublicId);
       } catch (cleanupError) {
-        logError("New category image cleanup error:", cleanupError);
+        logError("Gagal membersihkan gambar kategori baru:", cleanupError);
       }
     }
 
@@ -302,7 +302,7 @@ export async function deleteCategory(req: Request, res: Response) {
       try {
         await deleteFromCloudinary(categories[0].gambar_public_id);
       } catch (cleanupError) {
-        logError("Category image delete error:", cleanupError);
+        logError("Gagal menghapus gambar kategori:", cleanupError);
       }
     }
 
@@ -310,7 +310,7 @@ export async function deleteCategory(req: Request, res: Response) {
       message: "Kategori berhasil dihapus.",
     });
   } catch (error: any) {
-    logError("DeleteCategory error:", error);
+    logError("Gagal menghapus kategori:", error);
 
     if (
       error?.code === "ER_ROW_IS_REFERENCED_2" ||

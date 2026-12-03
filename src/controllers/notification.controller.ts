@@ -45,7 +45,7 @@ export async function getMyNotifications(req: Request, res: Response) {
       data: rows.map(mapNotificationRow),
     });
   } catch (error) {
-    logError("GetMyNotifications error:", error);
+    logError("Gagal mengambil notifikasi:", error);
     return res.status(500).json({
       message: "Terjadi kesalahan saat mengambil notifikasi.",
     });
@@ -101,7 +101,7 @@ export async function markAsRead(req: Request, res: Response) {
       message: "Notifikasi berhasil ditandai sudah dibaca.",
     });
   } catch (error) {
-    logError("MarkAsRead error:", error);
+    logError("Gagal menandai notifikasi sudah dibaca:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",

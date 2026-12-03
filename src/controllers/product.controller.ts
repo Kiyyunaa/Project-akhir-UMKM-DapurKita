@@ -99,7 +99,7 @@ export async function getAllProducts(req: Request, res: Response) {
       data: products,
     });
   } catch (error) {
-    logError("GetAllProducts error:", error);
+    logError("Gagal mengambil daftar produk:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server saat mengambil produk.",
@@ -137,7 +137,7 @@ export async function getProductById(req: Request, res: Response) {
       data: products[0],
     });
   } catch (error) {
-    logError("GetProductById error:", error);
+    logError("Gagal mengambil detail produk:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",
@@ -170,7 +170,7 @@ export async function createProduct(req: Request, res: Response) {
 
     let imageUrl: string | null = null;
 
-    // Upload gambar jika tersedia
+    // Unggah gambar jika tersedia
     if (req.file) {
       const uploadResult = await uploadToCloudinary(
         req.file.buffer,
@@ -215,7 +215,7 @@ export async function createProduct(req: Request, res: Response) {
     try {
       notifyNewProduct(productData);
     } catch (error) {
-      logError("NotifyNewProduct error:", error);
+      logError("Gagal mengirim notifikasi produk baru:", error);
     }
 
     return res.status(201).json({
@@ -223,14 +223,14 @@ export async function createProduct(req: Request, res: Response) {
       data: productData,
     });
   } catch (error) {
-    logError("CreateProduct error:", error);
+    logError("Gagal menambahkan produk:", error);
 
     // Bersihkan gambar jika penyimpanan produk gagal
     if (uploadedPublicId && !productCreated) {
       try {
         await deleteFromCloudinary(uploadedPublicId);
       } catch (cleanupError) {
-        logError("Cloudinary cleanup error:", cleanupError);
+        logError("Gagal membersihkan gambar di Cloudinary:", cleanupError);
       }
     }
 
@@ -240,7 +240,7 @@ export async function createProduct(req: Request, res: Response) {
   }
 }
 
-// 4. Update produk
+// 4. Perbarui produk
 export async function updateProduct(req: Request, res: Response) {
   let uploadedPublicId: string | null = null;
   let updateCompleted = false;
@@ -291,7 +291,7 @@ export async function updateProduct(req: Request, res: Response) {
     let imageUrl = existing[0].gambar_url;
     let imagePublicId = oldImagePublicId;
 
-    // Upload gambar baru jika tersedia
+    // Unggah gambar baru jika tersedia
     if (req.file) {
       const uploadResult = await uploadToCloudinary(
         req.file.buffer,
@@ -348,7 +348,7 @@ export async function updateProduct(req: Request, res: Response) {
       try {
         await deleteFromCloudinary(oldImagePublicId);
       } catch (cleanupError) {
-        logError("Old image cleanup error:", cleanupError);
+        logError("Gagal membersihkan gambar lama:", cleanupError);
       }
     }
 
@@ -366,14 +366,14 @@ export async function updateProduct(req: Request, res: Response) {
       data: updated[0],
     });
   } catch (error) {
-    logError("UpdateProduct error:", error);
+    logError("Gagal memperbarui produk:", error);
 
-    // Hapus gambar baru jika proses update database gagal
+    // Hapus gambar baru jika proses pembaruan basis data gagal
     if (uploadedPublicId && !updateCompleted) {
       try {
         await deleteFromCloudinary(uploadedPublicId);
       } catch (cleanupError) {
-        logError("Cloudinary cleanup error:", cleanupError);
+        logError("Gagal membersihkan gambar di Cloudinary:", cleanupError);
       }
     }
 
@@ -406,16 +406,16 @@ export async function deleteProduct(req: Request, res: Response) {
       });
     }
 
-    // Hapus produk dari database
+    // Hapus produk dari basis data
     await db.execute("DELETE FROM produk WHERE id = ?", [id]);
 
-    // Foreign key akan mengatur produk_id item_pesanan menjadi NULL
+    // Kunci asing akan mengatur produk_id item_pesanan menjadi NULL
     // Hapus gambar Cloudinary jika ada
     if (products[0].gambar_public_id) {
       try {
         await deleteFromCloudinary(products[0].gambar_public_id);
       } catch (cleanupError) {
-        logError("Cloudinary delete error:", cleanupError);
+        logError("Gagal menghapus gambar di Cloudinary:", cleanupError);
       }
     }
 
@@ -423,7 +423,7 @@ export async function deleteProduct(req: Request, res: Response) {
       message: "Produk berhasil dihapus.",
     });
   } catch (error) {
-    logError("DeleteProduct error:", error);
+    logError("Gagal menghapus produk:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat menghapus produk.",

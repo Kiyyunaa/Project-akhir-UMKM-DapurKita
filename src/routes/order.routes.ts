@@ -15,7 +15,7 @@ const router = Router();
 
 router.use(authMiddleware);
 
-// User
+// Pengguna
 router.post("/", userMiddleware, validateMiddleware(createOrderSchema), createOrder);
 router.get("/my-orders", userMiddleware, getMyOrders);
 
@@ -23,7 +23,7 @@ router.get("/my-orders", userMiddleware, getMyOrders);
 router.get("/", adminMiddleware, getAllOrders);
 router.patch("/:id/status", adminMiddleware, validateMiddleware(updateOrderStatusSchema), updateOrderStatus);
 
-// Detail
+// Rincian
 router.get("/:id", getOrderById);
 
 export default router;

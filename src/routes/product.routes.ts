@@ -9,11 +9,11 @@ import {createProductSchema,updateProductSchema,} from "../validations/product.v
 
 const router = Router();
 
-// Endpoint publik
+// Titik akhir publik
 router.get("/", getAllProducts);
 router.get("/:id", getProductById);
 
-// Endpoint khusus Admin
+// Titik akhir khusus Admin
 router.post(
   "/",
   authMiddleware,

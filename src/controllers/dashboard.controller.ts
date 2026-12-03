@@ -3,7 +3,7 @@ import db from "../database/database";
 import { expenseCategoryFromDb, orderStatusFromDb } from "../database/mappers";
 import { logError } from "../middlewares/error.middleware";
 
-// Subquery untuk menghitung total modal (HPP) dari snapshot item pesanan
+// Subkueri untuk menghitung total modal (HPP) dari potret item pesanan
 const TOTAL_CAPITAL = `COALESCE((
   SELECT SUM(ii.harga_modal * ii.kuantitas)
   FROM item_pesanan ii WHERE ii.pesanan_id = o.id
@@ -18,7 +18,7 @@ function isValidDateString(value: unknown): value is string {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
-// 12 bulan kalender berturut-turut yang berakhir pada bulan anchor.
+// 12 bulan kalender berturut-turut yang berakhir pada bulan acuan.
 function last12MonthPeriods(anchor: string): string[] {
   const match = /^(\d{4})-(\d{2})$/.exec(anchor);
   if (!match) return [];
@@ -39,7 +39,7 @@ function last12MonthPeriods(anchor: string): string[] {
   return periods;
 }
 
-// Deretan tanggal inklusif dari start sampai end (dipakai grafik harian).
+// Deretan tanggal inklusif dari awal sampai akhir (dipakai grafik harian).
 function dayPeriodsBetween(start: string, end: string): string[] {
   const startDate = new Date(`${start}T00:00:00Z`);
   const endDate = new Date(`${end}T00:00:00Z`);
@@ -64,7 +64,7 @@ function dayPeriodsBetween(start: string, end: string): string[] {
   return periods;
 }
 
-// 1. Analisis Keuangan & Laba (Omset, Modal, Laba Kotor, Operasional, Laba Bersih)
+// 1. Analisis Keuangan & Laba (Omzet, Modal, Laba Kotor, Operasional, Laba Bersih)
 export async function getFinancialAnalytics(req: Request, res: Response) {
   try {
     const { start_date, end_date } = req.query;
@@ -98,7 +98,7 @@ export async function getFinancialAnalytics(req: Request, res: Response) {
       expenseParams.push(end_date);
     }
 
-    // Hitung Omset (Gross Revenue) & Total Modal (HPP)
+    // Hitung Omzet (Pendapatan Kotor) & Total Modal (HPP)
     const [orderRows]: any = await db.query(
       `SELECT
          COALESCE(SUM(o.total_jumlah), 0) AS total_revenue,
@@ -109,7 +109,7 @@ export async function getFinancialAnalytics(req: Request, res: Response) {
       orderParams
     );
 
-    // Hitung Total Biaya Operasional (Expenses)
+    // Hitung Total Biaya Operasional (Pengeluaran)
     const [expenseRows]: any = await db.query(
       `SELECT
          COALESCE(SUM(e.jumlah), 0) AS total_expenses,
@@ -121,11 +121,11 @@ export async function getFinancialAnalytics(req: Request, res: Response) {
 
     const totalRevenue = Number(orderRows[0].total_revenue);
     const totalCOGS = Number(orderRows[0].total_cogs);
-    const grossProfit = totalRevenue - totalCOGS; // Laba Kotor = Omset - Modal
+    const grossProfit = totalRevenue - totalCOGS; // Laba Kotor = Omzet - Modal
     const totalExpenses = Number(expenseRows[0].total_expenses);
     const netProfit = grossProfit - totalExpenses; // Laba Bersih = Laba Kotor - Operasional
 
-    // Breakdown Pengeluaran per Kategori
+    // Rincian Pengeluaran per Kategori
     const [expenseByCategory]: any = await db.query(
       `SELECT e.kategori_pengeluaran AS category, COALESCE(SUM(e.jumlah), 0) AS amount
        FROM pengeluaran e
@@ -151,7 +151,7 @@ export async function getFinancialAnalytics(req: Request, res: Response) {
       message: "Berhasil memuat analitik keuangan.",
       data: {
         summary: {
-          gross_revenue: totalRevenue,               // Pendapatan Kotor (Omset)
+          gross_revenue: totalRevenue,               // Pendapatan Kotor (Omzet)
           total_cogs: totalCOGS,                     // Total Modal (HPP)
           gross_profit: grossProfit,                 // Laba Kotor
           total_operational_expenses: totalExpenses, // Biaya Operasional
@@ -173,9 +173,9 @@ export async function getFinancialAnalytics(req: Request, res: Response) {
       },
     });
   } catch (error) {
-    logError("GetFinancialAnalytics error:", error);
+    logError("Gagal mengambil analitik keuangan:", error);
     return res.status(500).json({
-      message: "Terjadi kesalahan saat memuat analitik dashboard.",
+      message: "Terjadi kesalahan saat memuat analitik dasbor.",
     });
   }
 }
@@ -186,8 +186,8 @@ export async function getSalesChart(req: Request, res: Response) {
     const type = req.query.type === "monthly" ? "monthly" : "daily";
 
     if (type === "monthly") {
-      // Bulan diambil dari tanggal database supaya konsisten dengan DATE_FORMAT
-      // pada query di bawah (tidak bergantung timezone Node).
+      // Bulan diambil dari tanggal basis data agar konsisten dengan DATE_FORMAT
+      // pada kueri di bawah (tidak bergantung zona waktu Node).
       const [clock]: any = await db.query(
         `SELECT DATE_FORMAT(CURDATE(), '%Y-%m') AS period`
       );
@@ -320,7 +320,7 @@ export async function getSalesChart(req: Request, res: Response) {
       data: chartData,
     });
   } catch (error) {
-    logError("GetSalesChart error:", error);
+    logError("Gagal mengambil grafik penjualan:", error);
     return res.status(500).json({
       message: "Terjadi kesalahan saat memuat grafik penjualan.",
     });

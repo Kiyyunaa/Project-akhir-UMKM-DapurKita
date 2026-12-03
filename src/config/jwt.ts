@@ -27,8 +27,8 @@ export type UserRole = "admin" | "user";
 export type JwtPayload = {
   id: number;
   role: UserRole;
-  // Token lama dibuat tanpa field name. Field ini tidak dipakai untuk
-  // autentikasi/authorization, jadi sengaja opsional demi kompatibilitas.
+  // Token lama dibuat tanpa bidang name. Bidang ini tidak dipakai untuk
+  // autentikasi/otorisasi, jadi sengaja opsional demi kompatibilitas.
   name?: string;
   email: string;
   token_version: number;

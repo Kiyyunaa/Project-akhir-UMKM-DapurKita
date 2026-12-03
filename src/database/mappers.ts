@@ -1,4 +1,4 @@
-// Schema database memakai nama/kolom Bahasa Indonesia, sedangkan kontrak API
+// Skema basis data memakai nama/kolom Bahasa Indonesia, sedangkan kontrak API
 // tetap memakai Bahasa Inggris. File ini menjadi jembatan keduanya.
 
 export const roleToDb = (role: string): string => (role === "user" ? "pengguna" : role);

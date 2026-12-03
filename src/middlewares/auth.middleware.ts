@@ -13,7 +13,7 @@ export async function authMiddleware(
   if (!authorization) {
     return res.status(401).json({
       message:
-        "Token autentikasi tidak ditemukan. Silakan login terlebih dahulu.",
+        "Token autentikasi tidak ditemukan. Silakan masuk terlebih dahulu.",
     });
   }
 
@@ -67,7 +67,7 @@ export async function authMiddleware(
     if (decoded.token_version !== user.token_version) {
       return res.status(401).json({
         message:
-          "Sesi Anda sudah tidak berlaku. Silakan login kembali.",
+          "Sesi Anda sudah tidak berlaku. Silakan masuk kembali.",
       });
     }
 

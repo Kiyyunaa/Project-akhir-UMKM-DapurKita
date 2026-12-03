@@ -8,8 +8,8 @@ type ErrorWithStatus = Error & {
   code?: string | number;
 };
 
-// Helper logging yang sama dipakai seluruh controller/socket.
-// Production: hanya nama dan kode error. Development: error lengkap.
+// Pembantu pencatatan log yang sama dipakai seluruh controller/socket.
+// Produksi: hanya nama dan kode galat. Pengembangan: galat lengkap.
 export function logError(context: string, error: unknown): void {
   const err = error as ErrorWithStatus | undefined;
 
@@ -33,8 +33,8 @@ export function errorMiddleware(
   const error = err as ErrorWithStatus;
   const isProduction = process.env.NODE_ENV === "production";
 
-  // Response error untuk klien sengaja tidak diubah.
-  logError("Terjadi error:", err);
+  // Respons galat untuk klien sengaja tidak diubah.
+  logError("Terjadi galat:", err);
 
   let statusCode = Number(error.status || error.statusCode || 500);
   let message = "Terjadi kesalahan pada server.";

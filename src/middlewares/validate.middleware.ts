@@ -1,7 +1,10 @@
 import type { Request, Response, NextFunction } from "express";
-import type { ZodType } from "zod";
+import { z, type ZodType } from "zod";
 
-// Middleware validasi request body menggunakan Zod
+// Gunakan pesan bawaan Zod dalam Bahasa Indonesia.
+z.config(z.locales.id());
+
+// Perantara validasi isi permintaan menggunakan Zod
 export function validateMiddleware(schema: ZodType) {
   return (req: Request, res: Response, next: NextFunction) => {
     const result = schema.safeParse(req.body);

@@ -18,8 +18,8 @@ export const updateProfileSchema = z
   );
 
 export const updatePasswordSchema = z.object({
-  old_password: z.string().min(1, "Password lama wajib diisi"),
-  new_password: z.string().min(6, "Password baru minimal 6 karakter"),
+  old_password: z.string().min(1, "Kata sandi lama wajib diisi"),
+  new_password: z.string().min(6, "Kata sandi baru minimal 6 karakter"),
 });
 
 export type UpdateProfileInput = z.infer<typeof updateProfileSchema>;

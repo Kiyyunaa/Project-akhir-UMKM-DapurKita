@@ -130,7 +130,7 @@ export async function getAllExpenses(req: Request, res: Response) {
       data: rows.map(mapExpenseRow),
     });
   } catch (error) {
-    logError("GetAllExpenses error:", error);
+    logError("Gagal mengambil data biaya operasional:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server saat mengambil data biaya operasional.",
@@ -168,7 +168,7 @@ export async function getExpenseById(req: Request, res: Response) {
       data: mapExpenseRow(rows[0]),
     });
   } catch (error) {
-    logError("GetExpenseById error:", error);
+    logError("Gagal mengambil detail pengeluaran:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",
@@ -203,7 +203,7 @@ export async function createExpense(req: Request, res: Response) {
       data: mapExpenseRow(rows[0]),
     });
   } catch (error) {
-    logError("CreateExpense error:", error);
+    logError("Gagal mencatat biaya operasional:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat mencatat biaya operasional.",
@@ -211,7 +211,7 @@ export async function createExpense(req: Request, res: Response) {
   }
 }
 
-// 4. Update Biaya Operasional
+// 4. Perbarui Biaya Operasional
 export async function updateExpense(req: Request, res: Response) {
   try {
     const id = getValidId(req.params.id);
@@ -285,7 +285,7 @@ export async function updateExpense(req: Request, res: Response) {
       data: mapExpenseRow(rows[0]),
     });
   } catch (error) {
-    logError("UpdateExpense error:", error);
+    logError("Gagal memperbarui biaya operasional:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat memperbarui biaya operasional.",
@@ -319,7 +319,7 @@ export async function deleteExpense(req: Request, res: Response) {
       message: "Biaya operasional berhasil dihapus.",
     });
   } catch (error) {
-    logError("DeleteExpense error:", error);
+    logError("Gagal menghapus biaya operasional:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat menghapus biaya operasional.",

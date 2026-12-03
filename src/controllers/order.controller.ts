@@ -32,7 +32,7 @@ const ORDER_SELECT = `
   p.bukti_url AS proof_url
 `;
 
-// 1. Membuat Pesanan Baru (User)
+// 1. Membuat Pesanan Baru (Pengguna)
 
 export async function createOrder(req: Request, res: Response) {
   const connection = await db.getConnection();
@@ -281,11 +281,11 @@ export async function createOrder(req: Request, res: Response) {
       try {
         await connection.rollback();
       } catch (rollbackError) {
-        logError("CreateOrder rollback error:", rollbackError);
+        logError("Gagal membatalkan transaksi pembuatan pesanan:", rollbackError);
       }
     }
 
-    logError("CreateOrder error:", error);
+    logError("Gagal membuat pesanan:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat memproses pesanan.",
@@ -295,7 +295,7 @@ export async function createOrder(req: Request, res: Response) {
   }
 }
 
-// 2. Mengambil Riwayat Pesanan Saya (User)
+// 2. Mengambil Riwayat Pesanan Saya (Pengguna)
 
 export async function getMyOrders(req: Request, res: Response) {
   try {
@@ -315,7 +315,7 @@ export async function getMyOrders(req: Request, res: Response) {
       data: rows.map(mapOrderRow),
     });
   } catch (error) {
-    logError("GetMyOrders error:", error);
+    logError("Gagal mengambil riwayat pesanan:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat mengambil riwayat pesanan.",
@@ -342,7 +342,7 @@ export async function getAllOrders(_req: Request, res: Response) {
       data: rows.map(mapOrderRow),
     });
   } catch (error) {
-    logError("GetAllOrders error:", error);
+    logError("Gagal mengambil seluruh daftar pesanan:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat mengambil seluruh daftar pesanan.",
@@ -415,7 +415,7 @@ export async function getOrderById(req: Request, res: Response) {
       data: order,
     });
   } catch (error) {
-    logError("GetOrderById error:", error);
+    logError("Gagal mengambil detail pesanan:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan pada server.",
@@ -423,7 +423,7 @@ export async function getOrderById(req: Request, res: Response) {
   }
 }
 
-// 5. Update Status Pesanan (Admin)
+// 5. Perbarui Status Pesanan (Admin)
 
 export async function updateOrderStatus(req: Request, res: Response) {
   let connection: Awaited<ReturnType<typeof db.getConnection>> | undefined;
@@ -597,11 +597,11 @@ export async function updateOrderStatus(req: Request, res: Response) {
       try {
         await connection.rollback();
       } catch (rollbackError) {
-        logError("UpdateOrderStatus rollback error:", rollbackError);
+        logError("Gagal membatalkan transaksi pembaruan status pesanan:", rollbackError);
       }
     }
 
-    logError("UpdateOrderStatus error:", error);
+    logError("Gagal memperbarui status pesanan:", error);
 
     return res.status(500).json({
       message: "Terjadi kesalahan saat memperbarui status pesanan.",

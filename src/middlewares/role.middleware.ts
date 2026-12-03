@@ -1,10 +1,10 @@
 import type { Request, Response, NextFunction } from "express";
 
-// Middleware khusus Admin
+// Perantara khusus Admin
 export function adminMiddleware(req: Request, res: Response, next: NextFunction) {
   if (!req.user) {
     return res.status(401).json({
-      message: "Silakan login terlebih dahulu.",
+      message: "Silakan masuk terlebih dahulu.",
     });
   }
 
@@ -17,17 +17,17 @@ export function adminMiddleware(req: Request, res: Response, next: NextFunction)
   next();
 }
 
-// Middleware khusus User
+// Perantara khusus Pengguna
 export function userMiddleware(req: Request, res: Response, next: NextFunction) {
   if (!req.user) {
     return res.status(401).json({
-      message: "Silakan login terlebih dahulu.",
+      message: "Silakan masuk terlebih dahulu.",
     });
   }
 
   if (req.user.role !== "user") {
     return res.status(403).json({
-      message: "Akses ditolak. Fitur ini khusus untuk pengguna umum (User).",
+      message: "Akses ditolak. Fitur ini khusus untuk pengguna umum.",
     });
   }
 

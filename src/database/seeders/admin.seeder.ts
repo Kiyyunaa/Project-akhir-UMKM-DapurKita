@@ -47,7 +47,7 @@ export async function seedAdmin(): Promise<void> {
 
     console.log("Akun admin berhasil dibuat.");
   } catch (error) {
-    logError("Gagal menjalankan seed admin:", error);
+    logError("Gagal menjalankan pengisian data awal admin:", error);
     throw error;
   }
 }
